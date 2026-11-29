@@ -1,0 +1,13 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors and tools
+.vscode/
+.idea/
+.claude/
+*.swp
+
+# Dependencies, if any are ever added
+node_modules/

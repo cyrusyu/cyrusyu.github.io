@@ -1,36 +1,24 @@
-(() => {
-  const storageKey = "cyrusyu-theme";
-  let darkMode = false;
+// The initial theme is set by a small inline script in <head> to avoid a flash.
+const STORAGE_KEY = "theme";
 
-  try {
-    darkMode = localStorage.getItem(storageKey) === "dark";
-  } catch {
-    darkMode = false;
+export function initThemeToggle(button) {
+  const root = document.documentElement;
+
+  function sync() {
+    const dark = root.dataset.theme === "dark";
+    button.setAttribute("aria-pressed", String(dark));
+    button.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
   }
 
-  const updateTheme = () => {
-    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
-    document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
-      button.setAttribute("aria-checked", String(darkMode));
-    });
-  };
-
-  updateTheme();
-
-  document.addEventListener("DOMContentLoaded", () => {
-    updateTheme();
-
-    document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
-      button.addEventListener("click", () => {
-        darkMode = !darkMode;
-        updateTheme();
-
-        try {
-          localStorage.setItem(storageKey, darkMode ? "dark" : "light");
-        } catch {
-          // The theme still works for this page if storage is unavailable.
-        }
-      });
-    });
+  button.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(STORAGE_KEY, root.dataset.theme);
+    } catch {
+      // Storage can be unavailable (private mode); the toggle still works for this visit.
+    }
+    sync();
   });
-})();
+
+  sync();
+}

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 96">
+<defs>
+<path id="bp" d="M9,66 Q8,57 14,55 C40,51 80,50 100,50 L152,47 C190,48 214,52 227,58 Q232,62 231,68 L231,72 Q230,77 224,77 L205,77 A19,19 0 0 0 167,77 L75,77 A19,19 0 0 0 37,77 L16,76 Q9,74 9,66 Z"/>
+<clipPath id="bc"><use href="#bp"/></clipPath>
+</defs>
+<ellipse cx="120" cy="91" rx="108" ry="4" fill="#000" opacity="0.18"/>
+<g id="body">
+<use href="#bp" fill="#f7f7f5"/>
+<rect x="0" y="65" width="240" height="20" fill="#d9dcdf" clip-path="url(#bc)"/>
+<circle cx="56" cy="76.5" r="18.5" fill="#1b1d21"/>
+<circle cx="186" cy="76.5" r="18.5" fill="#1b1d21"/>
+<use href="#bp" fill="none" stroke="#1b1d21" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M152,47 L125,27 Q121,23 113,23 L90,23 Q74,24 64,38 Q58,46 56,51 Z" fill="#15171a" stroke="#15171a" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M144,46 L122,30 Q119,27 115,27 L93,27 Q81,28 73,38 L68,46 Z" fill="#2b3038"/>
+<path d="M66,36 Q61,43 59,48 L65,48 Q67,42 71,35 Z" fill="#3a3f47"/>
+<path d="M152,47 L125,27" stroke="#1b1d21" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+<path d="M200,49 Q212,50 221,55" stroke="#9aa0a6" stroke-width="0.9" fill="none"/>
+<path d="M148,49 L149,70 M104,50 L103,70" stroke="#a9aeb4" stroke-width="0.8" fill="none"/>
+<rect x="133" y="53" width="8" height="2" rx="1" fill="#9aa0a6"/>
+<ellipse cx="225" cy="68" rx="4.2" ry="2" fill="#2b3038"/>
+<rect x="9.5" y="57" width="4.5" height="5.5" rx="2.2" fill="#d6453d" stroke="#1b1d21" stroke-width="0.6"/>
+<ellipse cx="217" cy="63" rx="2" ry="1.2" fill="#e8a33a"/>
+</g>
+<g id="wheel-rear" class="wheel">
+<circle cx="56" cy="76.5" r="15.5" fill="#15171a"/>
+<circle cx="56" cy="76.5" r="11" fill="#c7cbd0"/>
+<circle cx="56" cy="76.5" r="8" fill="#4a5058"/>
+<path d="M47.5,76.5 H64.5 M51.75,69.14 L60.25,83.86 M60.25,69.14 L51.75,83.86" stroke="#c7cbd0" stroke-width="1.8" fill="none"/>
+<circle cx="56" cy="76.5" r="2.4" fill="#c7cbd0" stroke="#8f949a" stroke-width="0.8"/>
+</g>
+<g id="wheel-front" class="wheel">
+<circle cx="186" cy="76.5" r="15.5" fill="#15171a"/>
+<circle cx="186" cy="76.5" r="11" fill="#c7cbd0"/>
+<circle cx="186" cy="76.5" r="8" fill="#4a5058"/>
+<path d="M177.5,76.5 H194.5 M181.75,69.14 L190.25,83.86 M190.25,69.14 L181.75,83.86" stroke="#c7cbd0" stroke-width="1.8" fill="none"/>
+<circle cx="186" cy="76.5" r="2.4" fill="#c7cbd0" stroke="#8f949a" stroke-width="0.8"/>
+</g>
+</svg>
