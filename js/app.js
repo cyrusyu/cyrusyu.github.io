@@ -18,6 +18,22 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const climb = [...jobs].sort((a, b) => monthIndex(a.start) - monthIndex(b.start));
 // Share of each chapter spent driving; the rest holds at the stop.
 const DRIVE_SHARE = 0.6;
+// Share of the flight chapter spent flying; the rest holds at the landing stop.
+const FLIGHT_SHARE = 0.7;
+
+/**
+ * When the latest role is at a company from earlier in the climb, the car doesn't
+ * get a new road stop for it: it flies from the summit back to that earlier stop and
+ * the card there updates to the new role. Returns that earlier stop's index, or -1.
+ */
+const returnTo = (() => {
+  const latest = climb[climb.length - 1];
+  for (let i = climb.length - 2; i >= 0; i -= 1) if (climb[i].company === latest.company) return i;
+  return -1;
+})();
+const roadStops = returnTo >= 0 ? climb.length - 1 : climb.length;
+const flightChapters = returnTo >= 0 ? 1 : 0;
+const CHAPTERS = roadStops + flightChapters + 0.6;
 
 function dateText(job) {
   const start = formatMonth(job.start);
@@ -233,7 +249,7 @@ function createPins(world, scrollToStop) {
     if (show) element.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
   }
 
-  return ({ hero, active, focus, projects, contact }) => {
+  return ({ hero, pinActive: active, focus, projects, contact }) => {
     const inTrip = Math.min(1, hero * 1.4) * (1 - projects) * (1 - contact);
     stopPins.forEach(({ pin, point }, i) => {
       pin.classList.toggle("is-active", i === active);
@@ -261,18 +277,21 @@ function readScroll(world, sections) {
   const expProgress = Math.min(1, Math.max(0, -expBox.top / (expBox.height - vh)));
 
   // Each role is a chapter: drive to the stop, then hold there while the card reads.
+  // A return flight, when there is one, is one more chapter after the summit.
   const n = world.stations.length;
-  const units = expProgress * (n + 0.6);
+  const units = expProgress * CHAPTERS;
   const chapter = Math.min(n - 1, Math.floor(units));
   const drive = Math.min(1, (units - chapter) / DRIVE_SHARE);
-  const eased = drive < 0.5 ? 2 * drive * drive : 1 - (-2 * drive + 2) ** 2 / 2;
+  const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
   const from = chapter === 0 ? 0 : world.stations[chapter - 1];
   const to = world.stations[chapter];
+  const flight = world.hasFlight ? ease(Math.min(1, Math.max(0, (units - n) / FLIGHT_SHARE))) : 0;
 
   return {
     hero,
-    trip: units >= n ? 1 : from + (to - from) * eased,
-    atSummit: units >= n - 0.15,
+    trip: units >= n ? 1 : from + (to - from) * ease(drive),
+    flight,
+    atSummit: units >= n - 0.15 && flight === 0,
     projects: Math.min(1, Math.max(0, (vh - projBox.top) / vh)),
     contact: Math.min(1, Math.max(0, (vh - contactBox.top) / vh)),
     stageVisible: expBox.top < vh * 0.5 && expBox.bottom > vh * 0.5,
@@ -285,12 +304,18 @@ function readScroll(world, sections) {
  */
 function followCar(world, shown) {
   const stations = world.stations;
+  const flown = world.shownFlight();
+  if (flown > 0) {
+    // In the air: no card; once landed, the earlier stop shows the latest role.
+    const landed = flown >= 0.999;
+    return { focus: 1, active: landed ? climb.length - 1 : -1, pinActive: landed ? returnTo : -1 };
+  }
   let k = stations.findIndex((t) => shown <= t + 1e-4);
   if (k === -1) k = stations.length - 1;
   const from = k === 0 ? 0 : stations[k - 1];
   const f = Math.min(1, Math.max(0, (shown - from) / (stations[k] - from || 1)));
   const arrived = Math.abs(shown - stations[k]) < 0.0012;
-  return { focus: 1 - 0.92 * Math.sin(Math.PI * f), active: arrived ? k : -1 };
+  return { focus: 1 - 0.92 * Math.sin(Math.PI * f), active: arrived ? k : -1, pinActive: arrived ? k : -1 };
 }
 // ---------- Boot ----------
 
@@ -324,7 +349,8 @@ async function boot() {
     const { createWorld } = await import("./scene/world.js");
     world = await createWorld({
       canvas,
-      stopCount: climb.length,
+      stopCount: roadStops,
+      returnTo,
       quality: isSmall
         ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900 }
         : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 2), snow: 2200 },
@@ -354,14 +380,14 @@ async function boot() {
     projects: $("#projects"),
     contact: $("#contact"),
   };
-  sections.experience.style.setProperty("--chapters", String(climb.length + 0.6));
+  sections.experience.style.setProperty("--chapters", String(CHAPTERS));
 
   const showCard = createCard();
   const updateProfile = buildProfile(world);
   const scrollToStop = (index) => {
     const box = sections.experience.getBoundingClientRect();
     const total = sections.experience.offsetHeight - window.innerHeight;
-    const target = window.scrollY + box.top + ((index + 0.75) / (climb.length + 0.6)) * total;
+    const target = window.scrollY + box.top + ((index + 0.75) / CHAPTERS) * total;
     // Lenis only drives wheel scrolling; touch devices scroll natively.
     if (lenis && !coarsePointer) lenis.scrollTo(target, { duration: 1.6 });
     else window.scrollTo({ top: target, behavior: reducedMotion ? "auto" : "smooth" });
@@ -387,10 +413,11 @@ async function boot() {
     const s = window.__freeze ? { ...readScroll(world, sections), stageVisible: true, ...window.__freeze } : readScroll(world, sections);
     const follow = followCar(world, world.shownTrip());
     s.active = follow.active;
+    s.pinActive = follow.pinActive;
     s.focus = follow.focus;
-    const summit = s.atSummit && world.shownTrip() > 0.999 ? 1 : 0;
+    const summit = s.atSummit && world.shownTrip() > 0.999 && world.shownFlight() === 0 ? 1 : 0;
     summitBlend += (summit - summitBlend) * Math.min(1, dt * 1.5);
-    Object.assign(world.state, { hero: s.hero, trip: s.trip, focus: s.focus, summit: summitBlend, projects: s.projects, contact: s.contact });
+    Object.assign(world.state, { hero: s.hero, trip: s.trip, flight: s.flight ?? 0, focus: s.focus, summit: summitBlend, projects: s.projects, contact: s.contact });
     // The car uses real elapsed time, so a slow frame rate never slows the drive itself.
     world.update(dt, { reducedMotion, driveDt: Math.min(0.25, elapsed), instant: Boolean(window.__instantDrive) });
     updateProfile(world.shownTrip());

@@ -52,7 +52,7 @@ export const jobs = [
     tag: "Intern",
     start: "2025-01",
     end: "2025-04",
-    logo: "assets/logos/toyota.svg",
+    logo: "assets/logos/toyota.png",
   },
   {
     id: "battery-workforce-challenge",

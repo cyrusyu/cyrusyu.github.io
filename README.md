@@ -56,7 +56,10 @@ automated layout checks in throttled browsers).
 ## Editing content
 
 **Jobs:** add an entry to `data/jobs.js`. Order doesn't matter; the climb sorts by start date and
-places stops evenly along the route, with the latest role at the summit.
+places stops evenly along the route. If the latest role is at a company from earlier in the climb
+(Tesla, currently), it gets no new road stop: after the summit the Miata fires its cold-gas
+thrusters, barrel-rolls off the mountain and lands back at that company's earlier stop, whose card
+then shows the latest role. Otherwise the latest role simply sits at the summit.
 
 **Projects:** add entries to `data/projects.js` (schema and example at the top of the file) and put
 photos under `assets/projects/<id>/`. The section switches from "coming soon" automatically.

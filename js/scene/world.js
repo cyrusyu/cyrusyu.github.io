@@ -7,6 +7,7 @@ import { createRanges } from "./ranges.js";
 import { planRoute } from "./route.js";
 import { createCar } from "./car.js";
 import { createClouds } from "./clouds.js";
+import { createThrusters } from "./thrusters.js";
 
 // Degrees. Azimuth is three.js spherical theta (+z is south here), so 330 = south-southwest.
 const SUN = { elevation: 26, azimuth: 330 };
@@ -169,10 +170,12 @@ function createSnow(count) {
  * @param {Object} options
  * @param {HTMLCanvasElement} options.canvas
  * @param {{ segments: number, shadowSize: number, pixelRatio: number, snow: number }} options.quality
- * @param {number} options.stopCount
+ * @param {number} options.stopCount  Stops along the road.
+ * @param {number} [options.returnTo]  Road stop the car flies back to from the summit
+ *   in a final chapter (the same company again, later), or -1 for no flight.
  * @param {(fraction: number, label: string) => void} [options.onProgress]
  */
-export async function createWorld({ canvas, quality, stopCount, onProgress = () => {} }) {
+export async function createWorld({ canvas, quality, stopCount, returnTo = -1, onProgress = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -284,6 +287,45 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
   const clouds = createClouds({ centre: summit });
   scene.add(clouds.object);
 
+  // ---------- Return flight (summit -> an earlier stop) ----------
+  const thrusters = createThrusters({ max: 220 });
+  scene.add(thrusters.object);
+  const flight = returnTo >= 0 && returnTo < stopCount - 1 ? planFlight(stationPoints[stopCount - 1], stationPoints[returnTo]) : null;
+  const FLIGHT_SAMPLES = 240;
+  const flightPositions = [];
+  if (flight) for (const p of flight.getPoints(FLIGHT_SAMPLES)) flightPositions.push(p.x, p.y, p.z);
+  const flightGeometry = new LineGeometry().setPositions(flight ? flightPositions : [0, 0, 0, 0, 0, 0]);
+  const flightMaterial = new LineMaterial({ color: ORANGE, linewidth: 3, worldUnits: false, dashed: true, dashSize: 30, gapSize: 22 });
+  const flightLine = new Line2(flightGeometry, flightMaterial);
+  flightLine.computeLineDistances();
+  flightLine.renderOrder = 3;
+  flightGeometry.instanceCount = 0;
+  flightLine.visible = Boolean(flight);
+  scene.add(flightLine);
+
+  /** A ballistic arc that clears every ridge between the two stops. */
+  function planFlight(from, to) {
+    const start = from.clone();
+    const end = to.clone();
+    const span = Math.hypot(end.x - start.x, end.z - start.z);
+    const control = start.clone().lerp(end, 0.5);
+    control.y = Math.max(start.y, end.y) + 300 + span * 0.25;
+    const curve = new THREE.QuadraticBezierCurve3(start, control, end);
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      let clear = true;
+      for (let s = 2; s <= 36; s += 1) {
+        const p = curve.getPoint(s / 40);
+        if (p.y < ground.elevation(p.x, p.z) + 60) {
+          clear = false;
+          break;
+        }
+      }
+      if (clear) break;
+      control.y += 250;
+    }
+    return curve;
+  }
+
   // ---------- Camera direction ----------
   const state = { hero: 0, trip: 0, focus: 0, summit: 0, projects: 0, contact: 0, pointer: { x: 0, y: 0 } };
   const pose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
@@ -293,6 +335,8 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
   let clock = 0;
   let lastTrip = 0;
   let trip = 0; // what the car shows; eases toward state.trip so it always drives, never jumps
+  let flown = 0; // return-flight progress the car shows (0 = on the road, 1 = landed)
+  state.flight = 0;
   const carPos = new THREE.Vector3();
   const carDir = new THREE.Vector3();
   const side = new THREE.Vector3();
@@ -300,7 +344,7 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
   function orbitPose(out, time) {
     const angle = 2.45 + time * 0.012 + state.pointer.x * 0.06;
     // Low and level: the peak stands against open sky.
-    out.position.set(summit.x + Math.sin(angle) * 6800, summit.y + 250 + state.pointer.y * 120, summit.z + Math.cos(angle) * 9200);
+    out.position.set(summit.x + Math.sin(angle) * 6800, summit.y + 250 + state.pointer.y * 120, summit.z + Math.cos(angle) * 6800);
     out.target.copy(summit).setY(summit.y - 650);
     return out;
   }
@@ -312,7 +356,8 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
   const outward = new THREE.Vector3();
   const sunFlat = new THREE.Vector3(sunDirection.x, 0, sunDirection.z).normalize();
   function chasePose(out, closeness) {
-    const shot = shotAt(trip);
+    // During the return flight the close-up shot swings to the landing stop.
+    const shot = shotAt(flight && flown > 0 ? THREE.MathUtils.lerp(1, stations[returnTo], smooth(flown)) : trip);
     const distance = THREE.MathUtils.lerp(900, shot.distance, closeness);
     const height = THREE.MathUtils.lerp(460, CLOSE.height * (shot.distance / CLOSE.distance), closeness);
     tmp.copy(carDir).setY(0).normalize();
@@ -407,6 +452,16 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     position.y += lift;
   }
 
+  /** Tracks the flying car from the sunny side, far enough to see the whole arc. */
+  function flightPose(out) {
+    tmp2.subVectors(flight.v2, flight.v0).setY(0).normalize();
+    side.crossVectors(tmp2, up).normalize();
+    if (side.dot(sunFlat) < 0) side.negate();
+    out.position.copy(carPos).addScaledVector(side, 430).addScaledVector(tmp2, -140).addScaledVector(up, 70);
+    out.target.copy(carPos);
+    return out;
+  }
+
   function summitPose(out, time) {
     const angle = time * 0.06 + 1.2;
     out.position.set(carPos.x + Math.sin(angle) * 120, carPos.y + 38, carPos.z + Math.cos(angle) * 120);
@@ -451,6 +506,7 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
   }
 
   let baseFov = 40;
+  const tmp2Size = new THREE.Vector2();
   function resize() {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -462,6 +518,8 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     camera.updateProjectionMatrix();
     routeMaterial.resolution.set(width, height);
     ghostMaterial.resolution.set(width, height);
+    flightMaterial.resolution.set(width, height);
+    thrusters.object.material.uniforms.scale.value = renderer.getDrawingBufferSize(tmp2Size).y * 0.5;
   }
 
   function update(dt, { reducedMotion = false, driveDt = dt, instant = false } = {}) {
@@ -469,18 +527,34 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
 
     // The car eases toward the scroll position at a capped speed, so it is always
     // seen driving there, however fast the page is scrolled.
-    if (reducedMotion || instant) trip = state.trip;
-    else {
+    // The return flight only starts once the car is at the summit, and the road only
+    // resumes once the car is back on the summit, so the two never overlap.
+    const flightTarget = flight && trip >= 0.9999 ? state.flight : 0;
+    if (reducedMotion || instant) {
+      trip = state.trip;
+      flown = flight ? state.flight : 0;
+    } else if (flown > 0 || flightTarget > 0) {
+      const maxStep = driveDt * 0.26; // the flight takes at least ~4 s
+      const step = (flightTarget - flown) * (1 - Math.exp(-driveDt * 2.4));
+      flown += Math.max(-maxStep, Math.min(maxStep, step));
+      if (Math.abs(flightTarget - flown) < 1e-4) flown = flightTarget;
+    } else {
       const maxStep = driveDt * 0.09; // the whole climb takes at least ~11 s
       const step = (state.trip - trip) * (1 - Math.exp(-driveDt * 2.4));
       trip += Math.max(-maxStep, Math.min(maxStep, step));
       if (Math.abs(state.trip - trip) < 1e-5) trip = state.trip;
     }
-    route.pointAt(trip, carPos);
-    route.tangentAt(trip, 0.004, carDir);
-    seatCar();
-    car.roll((trip - lastTrip) * route.length);
+    if (flight && flown > 0) {
+      flyCar(flown, driveDt);
+    } else {
+      route.pointAt(trip, carPos);
+      route.tangentAt(trip, 0.004, carDir);
+      seatCar();
+      car.roll((trip - lastTrip) * route.length);
+    }
     lastTrip = trip;
+    flightGeometry.instanceCount = flight ? Math.round(flown * FLIGHT_SAMPLES) : 0;
+    thrusters.update(reducedMotion ? 1 : dt);
 
     const drawn = Math.max(0, Math.min(segmentCount, Math.round(trip * segmentCount)));
     routeGeometry.instanceCount = drawn;
@@ -498,6 +572,8 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     orbitPose(pose, clock);
     blend(pose, chasePose(poseA, closeness), smooth(state.hero));
     blend(pose, summitPose(poseB, clock), smooth(state.summit));
+    // Side-on tracking shot for the flight, easing back to the close-up for touchdown.
+    if (flight && flown > 0) blend(pose, flightPose(poseB), smooth(flown / 0.12) * (1 - smooth((flown - 0.86) / 0.14)));
     blend(pose, projectsPose(poseA), smooth(state.projects));
     blend(pose, contactPose(poseB, clock), smooth(state.contact));
 
@@ -520,7 +596,8 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     camera.lookAt(camTarget);
     sky.position.copy(camPos);
     // Telephoto at the stops: compresses the background like a car photo shoot.
-    const zoom = closeness * smooth(state.hero) * (1 - smooth(state.summit)) * (1 - smooth(state.projects));
+    const airborne = flight ? smooth(flown / 0.12) * (1 - smooth((flown - 0.86) / 0.14)) : 0;
+    const zoom = closeness * smooth(state.hero) * (1 - smooth(state.summit)) * (1 - smooth(state.projects)) * (1 - airborne);
     const fov = THREE.MathUtils.lerp(baseFov, baseFov * 0.62, zoom);
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
@@ -530,7 +607,8 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     // Glow marks the car from afar and fades as the camera gets close.
     glow.position.copy(carPos).addScaledVector(up, ROUTE_LIFT + 2);
     const distance = camera.position.distanceTo(carPos);
-    glow.material.opacity = smooth((distance - 60) / 400) * (state.hero > 0.02 ? 1 : 0);
+    // ...and in the air, where the thruster puffs mark it instead.
+    glow.material.opacity = smooth((distance - 60) / 400) * (state.hero > 0.02 ? 1 : 0) * (1 - airborne);
     glow.scale.setScalar(0.045);
 
     snow.update(dt, camera, reducedMotion ? 0 : 0.85);
@@ -574,7 +652,8 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
   const axisY = new THREE.Vector3();
   const axisZ = new THREE.Vector3();
   const basis = new THREE.Matrix4();
-  function seatCar() {
+  /** Sets seatQuat to the car's orientation on the ground at carPos, returns the seat height. */
+  function groundPose() {
     axisZ.copy(carDir).setY(0).normalize();
     axisX.crossVectors(up, axisZ).normalize();
     const g = ground.elevation;
@@ -588,10 +667,79 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     axisY.crossVectors(axisZ, axisX).normalize();
     axisX.crossVectors(axisY, axisZ).normalize();
     basis.makeBasis(axisX, axisY, axisZ);
-    car.object.quaternion.setFromRotationMatrix(basis);
-    const seat = Math.max((front + rear + left + right) / 4, centre) + 0.25;
+    seatQuat.setFromRotationMatrix(basis);
+    return Math.max((front + rear + left + right) / 4, centre) + 0.25;
+  }
+  const seatQuat = new THREE.Quaternion();
+  function seatCar() {
+    const seat = groundPose();
+    car.object.quaternion.copy(seatQuat);
     carPos.y = seat;
     car.object.position.set(carPos.x, seat, carPos.z);
+  }
+
+  /**
+   * The return flight: lift off the summit, arc over the mountain with a barrel
+   * roll and cold-gas thruster bursts, then settle back onto the earlier stop.
+   */
+  const flightQuat = new THREE.Quaternion();
+  const landQuat = new THREE.Quaternion();
+  const liftQuat = new THREE.Quaternion();
+  const flightLook = new THREE.Object3D();
+  const forward = new THREE.Vector3();
+  const sideways = new THREE.Vector3();
+  const nozzle = new THREE.Vector3();
+  const puffDir = new THREE.Vector3();
+  let puffClock = 0;
+  function flyCar(f, dt) {
+    // Seated poses at both ends, for smooth lift-off and touchdown.
+    carPos.copy(flight.v0);
+    route.tangentAt(1, 0.004, carDir);
+    const liftY = groundPose();
+    liftQuat.copy(seatQuat);
+    carPos.copy(flight.v2);
+    route.tangentAt(stations[returnTo], 0.004, carDir);
+    const landY = groundPose();
+    landQuat.copy(seatQuat);
+
+    flight.getPoint(f, carPos);
+    flight.getTangent(f, carDir);
+    flightLook.position.copy(carPos);
+    flightLook.up.set(0, 1, 0);
+    flightLook.lookAt(tmp.copy(carPos).add(carDir));
+    flightLook.rotateZ(Math.PI * 2 * smooth((f - 0.28) / 0.44)); // one full barrel roll
+    flightQuat.copy(flightLook.quaternion);
+    const liftBlend = smooth(f / 0.08);
+    const landBlend = smooth((f - 0.9) / 0.1);
+    car.object.quaternion.copy(liftQuat).slerp(flightQuat, liftBlend);
+    if (landBlend > 0) car.object.quaternion.slerp(landQuat, landBlend);
+    if (f < 0.08) carPos.y = THREE.MathUtils.lerp(liftY, carPos.y, liftBlend);
+    if (landBlend > 0) carPos.y = THREE.MathUtils.lerp(carPos.y, landY, landBlend);
+    car.object.position.copy(carPos);
+    car.roll(dt * 18);
+
+    // Thrusters: a big burst at lift-off, side jets through the roll, braking puffs at touchdown.
+    puffClock += dt;
+    if (f > 0.002 && f < 0.985 && puffClock > 0.045) {
+      puffClock = 0;
+      forward.set(0, 0, 1).applyQuaternion(car.object.quaternion);
+      sideways.set(1, 0, 0).applyQuaternion(car.object.quaternion);
+      const half = 1.9 * CAR_SCALE;
+      nozzle.copy(carPos).addScaledVector(forward, -half);
+      puffDir.copy(forward).negate().addScaledVector(up, -0.35);
+      const launch = f < 0.12;
+      thrusters.emit(nozzle, puffDir, { count: launch ? 8 : 3, speed: launch ? 90 : 55, size: launch ? 30 : 18 });
+      if (f > 0.25 && f < 0.75) {
+        const jet = Math.sin(f * 40) > 0 ? 1 : -1; // alternate sides, like attitude jets
+        nozzle.copy(carPos).addScaledVector(sideways, jet * 0.9 * CAR_SCALE);
+        puffDir.copy(sideways).multiplyScalar(jet);
+        thrusters.emit(nozzle, puffDir, { count: 2, speed: 45, size: 15, life: 0.8 });
+      }
+      if (f > 0.86) {
+        nozzle.copy(carPos).addScaledVector(up, -0.4 * CAR_SCALE);
+        thrusters.emit(nozzle, puffDir.set(0, -1, 0), { count: 4, speed: 50, size: 22 });
+      }
+    }
   }
 
   /** Elevation profile of the route, sampled evenly by distance. */
@@ -617,6 +765,9 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     profile,
     /** Where the car actually is (0..1), which trails the scroll target while driving. */
     shownTrip: () => trip,
+    /** Return-flight progress the car shows (0 on the road, 1 landed). */
+    shownFlight: () => flown,
+    hasFlight: Boolean(flight),
     internals: { scene, renderer, camera, sun },
     debug: () => ({ camera: camera.position.clone(), pose: pose.position.clone(), car: carPos.clone(), ground: ground.elevation(camera.position.x, camera.position.z), fov: camera.fov }),
     raycastPeak(clientX, clientY, radius = 60) {
