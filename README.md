@@ -1,102 +1,48 @@
 # cyrusyu.github.io
 
-Personal site for Cyrus Yu, Mechanical Engineering at the University of Waterloo.
-Live at **https://cyrusyu.github.io**.
+Personal site of Cyrus Yu, Mechanical Engineering at the University of Waterloo: **https://cyrusyu.github.io**
 
-A 3D, scroll-driven drive up a snowy low-poly mountain. A white 1990 NA Miata climbs a
-route planned across the terrain, one switchback per role, while a Strava-style orange
-line traces the climb and an elevation profile tracks progress. The next peak over is
-the Projects mountain.
-
-## Stack
-
-Static site, no build step. GitHub Pages serves the repo as-is.
-
-- [Three.js](https://threejs.org) r170: terrain, sky, lighting, the car and the route line
-- [GSAP](https://gsap.com) 3.13 (ScrollTrigger, SplitText): text reveals and UI transitions
-- [Lenis](https://lenis.darkroom.engineering): smooth scrolling
-
-Libraries load from jsDelivr at pinned versions through the import map in `index.html`.
-
-```
-index.html             Markup, import map
-css/styles.css         Layout, frosted-glass UI, loader, fallback styles
-js/app.js              Entry: loader, scroll -> camera state, stop cards, map pins
-js/scene/world.js      Renderer, sky, sun and shadows, snow, route line, car, camera direction
-js/scene/terrain.js    Heightmap decoding, faceted low-poly terrain, exact surface sampler
-js/scene/ranges.js     Distant low-poly mountain ranges on the horizon
-js/scene/clouds.js     Drifting cloud billboards
-js/scene/route.js      A* route planner (grade-penalised, so it finds switchbacks)
-js/scene/car.js        Loads the Miata .glb (falls back to miata-standin.js)
-js/projects.js         Collapsible project cards, galleries, photo viewer
-js/ui/timeline.js      Clickable job timeline (one dot per role)
-js/ui/roles.js         Compact "Every stop" table of all roles
-js/ui/snap.js          Gentle scroll snapping to each job and section (wheel, trackpad, keys)
-js/scene/thrusters.js  Cold-gas thruster puffs for the return flight
-data/jobs.js           Work history (edit this to add a job)
-data/projects.js       Projects (edit this to add a project)
-assets/terrain/        terrain.png, a Terrarium-encoded heightmap (~23 m per px)
-assets/models/         miata.glb
-assets/logos/          Square logo tiles (PNG); single-colour SVG marks are also supported
-```
+A scroll-driven 3D drive up a low-poly mountain, one stop per role.
 
 ## Run locally
 
-ES modules and the heightmap need to be served over HTTP:
+Static site, no build step. Serve the folder over HTTP (ES modules and the heightmap don't load from `file://`):
 
 ```sh
 python -m http.server 8000
-# or
-npx serve .
 ```
 
-Then open http://localhost:8000. Add `?debug` to expose `window.__world` and `window.__lenis`.
-Setting `window.__freeze = { hero: 1, trip: 0.5 }` holds a scroll state for tuning camera shots,
-and `window.__instantDrive = true` makes the car jump straight to the scroll position (handy for
-automated layout checks in throttled browsers).
+Then open http://localhost:8000. Add `?debug` to expose `window.__world` for tuning camera shots.
 
-## Editing content
+## Edit content
 
-**Jobs:** add an entry to `data/jobs.js`. Order doesn't matter; the climb sorts by start date and
-places stops evenly along the route. If the latest role is at a company from earlier in the climb
-(Tesla, currently), it gets no new road stop: after the summit the Miata fires its cold-gas
-thrusters, barrel-rolls off the mountain and lands back at that company's earlier stop, whose card
-then shows the latest role. Otherwise the latest role simply sits at the summit.
+- **Jobs:** `data/jobs.js`. Stops are sorted by start date. An optional `cameo` parks a 3D model beside the
+  road at that stop; stops without one get a basecamp flying the company logo.
+- **Projects:** `data/projects.js` (schema at the top), with photos in `assets/projects/<id>/`.
+- **Models:** compress new `.glb` files before adding them, for example with
+  `npx @gltf-transform/cli optimize in.glb out.glb --compress meshopt --texture-compress webp`.
 
-**Projects:** add entries to `data/projects.js` (schema and example at the top of the file) and put
-photos under `assets/projects/<id>/`. The section switches from "coming soon" automatically.
+## Stack
 
-**Car:** `js/scene/car.js` exports `MODEL` (paint colour, wheel node names, orientation) to adapt a
-different `.glb`.
-
-## Accessibility & fallbacks
-
-- `prefers-reduced-motion`: no smooth scrolling, snow or camera easing.
-- No WebGL2: the 3D scene is skipped and the full work history renders as a list.
-- Every role is also in a semantic `<ol>` for screen readers and search engines.
-
-## Security
-
-- This is a fully static site: it needs no API keys, tokens or server, and none are stored in the repo
-  (the full git history has been scanned for key formats and secret-like files).
-- `.gitignore` blocks `.env*`, key/certificate files and anything named `*secret*`/`*credentials*`, so they
-  can't be committed by accident. If a key is ever needed (for example in a GitHub Action), keep it in
-  GitHub repository secrets, never in the code.
-- All page content is inserted with `textContent` (no HTML injection from data files), external links
-  use `rel="noopener"`, and third-party libraries are pinned to exact versions.
-- The `?debug` URL flag only exposes local testing helpers (camera and scroll controls); there is no data,
-  account or secret behind it.
+[Three.js](https://threejs.org), [GSAP](https://gsap.com) and [Lenis](https://lenis.darkroom.engineering),
+loaded from jsDelivr at pinned versions through the import map in `index.html`.
 
 ## Credits
 
-- **Miata model:** ["Mazda MX-5 MIATA (NA)"](https://sketchfab.com/3d-models/mazda-mx-5-miata-na-5975ffef4ffc4a53a6c626e5d16040fb)
-  by themodel_finder, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Paint recoloured.
-- **Terrain:** derived from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), see the
-  [data attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+3D models from Sketchfab, compressed and rescaled for the web:
 
-These credits also live in a comment at the end of `index.html`.
+- ["Mazda MX-5 MIATA (NA)"](https://sketchfab.com/3d-models/mazda-mx-5-miata-na-5975ffef4ffc4a53a6c626e5d16040fb) by themodel_finder, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), recoloured
+- ["Food Truck"](https://sketchfab.com/3d-models/food-truck-ea0bfe0e409843c887dbf9f7a0634bfb) by ARGYLLE, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- ["Tesla 2018 Model 3"](https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f) by Ameer Studio, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- ["Tesla Semi"](https://sketchfab.com/3d-models/tesla-semi-39ffc7c746184e0c9ebd5bbcd0b405dd) by Aleksei Rozumnyi, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- ["White Cargo Van"](https://sketchfab.com/3d-models/white-cargo-van-4e6d74444827437a81907f0b5087c367) by SuperScriptDEV2, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- ["2011 Lexus LFA"](https://sketchfab.com/3d-models/2011-lexus-lfa-83d062d1cd144e6a944c7415ef864889) by Ddiaz Design, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+- ["Electron - Rocket Lab"](https://sketchfab.com/3d-models/electron-rocket-lab-0376dfab27574a909cb8714841379894) by Stanley Creative, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+Terrain derived from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+([attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)).
 
 ## License
 
-Code is MIT licensed (see [LICENSE](LICENSE)). The Miata model keeps its CC BY 4.0 license.
-Company names and marks belong to their respective owners and only identify past employers.
+Code: MIT (see [LICENSE](LICENSE)). The 3D models keep their own licenses above; `assets/models/props/lexus-lfa.glb`
+is shared under CC BY-NC-SA 4.0. Company names and logos belong to their owners and only identify employers.

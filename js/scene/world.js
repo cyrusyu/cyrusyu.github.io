@@ -8,6 +8,10 @@ import { planRoute } from "./route.js";
 import { createCar } from "./car.js";
 import { createClouds } from "./clouds.js";
 import { createThrusters } from "./thrusters.js";
+import { loadProp } from "./props.js";
+import { createBasecamp } from "./basecamp.js";
+import { createBase, createContactShadow } from "./base.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Degrees. Azimuth is three.js spherical theta (+z is south here), so 330 = south-southwest.
 const SUN = { elevation: 26, azimuth: 330 };
@@ -16,6 +20,13 @@ const CAR_SCALE = 3;
 // Stop shots: low, downhill and on a long lens, so the car sits against the mountain and sky.
 const CLOSE = { distance: 105, height: 7, lookAbove: 11 };
 const ROUTE_LIFT = 1.8; // metres above ground, so the line never sinks into the snow
+// The car's footprint at CAR_SCALE (half length, half width, height), for spacing and framing.
+const CAR_BOX = { halfLength: 2 * CAR_SCALE, halfWidth: 0.85 * CAR_SCALE, height: 1.3 * CAR_SCALE };
+const BASECAMP_SCALE = 1.3; // tent and flag, sized to sit beside the enlarged car
+const BASE_MARGIN = 3; // metres of base around a cameo's footprint
+const TERRACE_BANK = 1 / 1.8; // a base's rock wall runs out this far per metre of drop (base.js WALL_SLOPE)
+// Share of the half-frame the summit orbit lets the car and its cameo fill.
+const FIT_MARGIN = 0.8;
 const ORANGE = new THREE.Color("#ff5a1f");
 
 const up = new THREE.Vector3(0, 1, 0);
@@ -173,9 +184,16 @@ function createSnow(count) {
  * @param {number} options.stopCount  Stops along the road.
  * @param {number} [options.returnTo]  Road stop the car flies back to from the summit
  *   in a final chapter (the same company again, later), or -1 for no flight.
+ * @param {{ model?: Object, logo: string }[]} [options.cameos]  Per road stop: a model
+ *   ({ model, length | height, scale }) parked beside the road, else a basecamp with the logo.
+ * @param {Object} [options.returnCameo]  Model that replaces the return stop's cameo once the car flies back.
+ * @param {() => { top?: number, left?: number, bottom?: number }} [options.frameCover]  Shares of the
+ *   screen the page covers at a stop (header above, card to the left, bar or card below), read on resize.
  * @param {(fraction: number, label: string) => void} [options.onProgress]
  */
-export async function createWorld({ canvas, quality, stopCount, returnTo = -1, onProgress: report = () => {} }) {
+export async function createWorld({
+  canvas, quality, stopCount, returnTo = -1, cameos = [], returnCameo = null, frameCover = () => ({}), onProgress: report = () => {},
+}) {
   // Load-phase timings (ms), exposed under ?debug for profiling.
   const timings = [];
   const onProgress = (fraction, label) => {
@@ -297,7 +315,9 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
 
   // ---------- Return flight (summit -> an earlier stop) ----------
   const thrusters = createThrusters({ max: 220 });
-  scene.add(thrusters.object);
+  // A separate pool for the rocket's venting, so it never steals the flight's puffs.
+  const vents = createThrusters({ max: 70 });
+  scene.add(thrusters.object, vents.object);
   // The car leaves the summit facing the way it drove up, and lands facing the way the
   // road runs at the earlier stop, so it can roll straight on after touchdown.
   const hasReturn = returnTo >= 0 && returnTo < stopCount - 1;
@@ -398,6 +418,8 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     out.target.copy(carPos)
       .addScaledVector(tmp, THREE.MathUtils.lerp(180, 2, closeness))
       .addScaledVector(up, THREE.MathUtils.lerp(40, CLOSE.lookAbove, closeness));
+    // Frame the car and its cameo together: aim between them (the lens widens to fit, in update).
+    out.target.addScaledVector(shot.offset, closeness);
     return out;
   }
 
@@ -406,9 +428,8 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
    * (never above it), a clear view, sun behind the camera, summit behind the car if possible.
    */
   const shots = stationPoints.map((point) => {
-    let best = { angle: 0, distance: CLOSE.distance };
-    let bestScore = -Infinity;
     const toSummit = new THREE.Vector3(summit.x - point.x, 0, summit.z - point.z).normalize();
+    const options = [];
     // On sheer faces nothing nearby is level, so allow stepping back further.
     for (const reach of [1, 1.7, 2.6]) for (let i = 0; i < 64; i += 1) {
       const a = (i / 64) * Math.PI * 2;
@@ -432,15 +453,141 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
       // Uphill spots are worst: the camera ends up looking down onto the roof.
       const score = align * 0.3 + sunlit * 0.8 - Math.abs(drop) * 0.06 - Math.max(0, -drop) * 0.12
         - Math.max(0, blocked) * 0.12 - Math.max(0, ground + 4 - camY) * 0.2 - (reach - 1) * 0.35;
-      if (score > bestScore) {
-        bestScore = score;
-        best = { angle: a, distance };
-      }
+      options.push({ angle: a, distance, score });
     }
+    options.sort((p, q) => q.score - p.score);
+    const best = { angle: options[0].angle, distance: options[0].distance };
+    // Runners-up at clearly different bearings, in case the cameo has no good spot from the best one.
+    best.alternatives = [];
+    for (const option of options) {
+      if (best.alternatives.length === 5) break;
+      const apart = (b) => Math.abs(Math.atan2(Math.sin(option.angle - b.angle), Math.cos(option.angle - b.angle))) > 0.35;
+      if (apart(best) && best.alternatives.every(apart)) best.alternatives.push({ ...option, loss: options[0].score - option.score });
+    }
+    // What the shot must fit (points relative to the stop), refitted per screen shape:
+    // the car to start with, plus its cameo once placed.
+    best.points = [];
+    best.fitDistance = best.distance;
+    best.offset = new THREE.Vector3();
+    best.fov = 40;
     return best;
   });
+  shots.forEach((shot, i) => {
+    const heading = route.tangentAt(stations[i], 0.004, new THREE.Vector3()).setY(0).normalize();
+    shot.points.push(...boxCorners(new THREE.Vector3(), heading, CAR_BOX.halfWidth, CAR_BOX.halfLength, 0, CAR_BOX.height));
+  });
 
-  const shotNow = { angle: 0, distance: CLOSE.distance };
+  /** The 8 corners of an upright box: centre on the ground, `axis` along its length. */
+  function boxCorners(centre, axis, halfWidth, halfLength, bottom, top) {
+    const across = new THREE.Vector3().crossVectors(up, axis).normalize();
+    const corners = [];
+    for (const l of [-halfLength, halfLength]) for (const w of [-halfWidth, halfWidth]) for (const y of [bottom, top]) {
+      corners.push(centre.clone().addScaledVector(axis, l).addScaledVector(across, w).setY(centre.y + y));
+    }
+    return corners;
+  }
+
+  /**
+   * Frames each stop's car and cameo together in the part of the screen the page
+   * leaves clear (beside the job card, above the timeline): the camera keeps its spot,
+   * turns only as far as needed (`offset` on the aim), and widens the lens from its
+   * telephoto only as far as needed (`fov`). Past the normal wide lens it also steps
+   * back (`fitDistance`). Works in the full frustum's screen space, so the portrait
+   * view offset (resize) is accounted for.
+   */
+  const fitBox = new THREE.Box3();
+  const fitDir = new THREE.Vector3();
+  const fitEye = new THREE.Vector3();
+  const fitForward = new THREE.Vector3();
+  const fitRight = new THREE.Vector3();
+  const fitUp = new THREE.Vector3();
+  const fitQ = new THREE.Vector3();
+  /** The furthest the aim may tilt down (as a tangent): to just above the car. */
+  const lowestTilt = (reach) => -(CLOSE.lookAbove - 1) / reach;
+  function refit() {
+    const tanTele = Math.tan(THREE.MathUtils.degToRad(baseFov * (portrait ? 0.8 : 0.62)) / 2);
+    const tanWide = Math.tan(THREE.MathUtils.degToRad(baseFov) / 2);
+    // The clear window, in the frustum's -1..1 screen units, with a little padding.
+    const cover = { top: 0.1, left: 0, bottom: portrait ? 0.62 : 0.86, ...frameCover() };
+    const shift = portrait ? 0.15 : 0; // the view offset moves the frame down by this share
+    const pad = 0.06;
+    const win = {
+      left: Math.min(2 * cover.left - 1 + pad, 0.2),
+      right: 1 - pad,
+      top: Math.max(1 - 2 * (cover.top + shift) - pad, -0.1),
+      bottom: 1 - 2 * (cover.bottom + shift) + pad,
+    };
+    win.bottom = Math.min(win.bottom, win.top - 0.6);
+    for (const shot of shots) {
+      fitDir.set(Math.cos(shot.angle), 0, Math.sin(shot.angle));
+      let d = shot.distance;
+      let tanFov = tanTele;
+      let spanLeft = 0;
+      let spanRight = 0;
+      let spanLow = 0;
+      let spanHigh = 0;
+      let reach = d;
+      for (let pass = 0; pass < 4; pass += 1) {
+        // Bearings (as tangents) of every point from the stop's usual camera and aim.
+        fitEye.copy(fitDir).multiplyScalar(d).addScaledVector(up, CLOSE.height * (d / CLOSE.distance));
+        fitForward.copy(up).multiplyScalar(CLOSE.lookAbove).sub(fitEye);
+        reach = fitForward.length();
+        fitForward.normalize();
+        fitRight.crossVectors(fitForward, up).normalize();
+        fitUp.crossVectors(fitRight, fitForward);
+        spanLeft = spanLow = Infinity;
+        spanRight = spanHigh = -Infinity;
+        for (const p of shot.points) {
+          fitQ.subVectors(p, fitEye);
+          const z = Math.max(1, fitQ.dot(fitForward));
+          const x = fitQ.dot(fitRight) / z;
+          const y = fitQ.dot(fitUp) / z;
+          spanLeft = Math.min(spanLeft, x);
+          spanRight = Math.max(spanRight, x);
+          spanLow = Math.min(spanLow, y);
+          spanHigh = Math.max(spanHigh, y);
+        }
+        tanFov = Math.max(
+          tanTele,
+          (spanRight - spanLeft) / ((win.right - win.left) * camera.aspect),
+          (spanHigh - spanLow) / (win.top - win.bottom),
+          // Tilting the aim below the car would aim into the slope (and the camera would
+          // then climb to see over it), so for anything lower the lens widens instead.
+          (spanLow - lowestTilt(reach)) / win.bottom,
+        );
+        if (tanFov <= tanWide) break;
+        d *= tanFov / tanWide; // the lens is at its widest: step back for the rest
+      }
+      tanFov = Math.min(tanFov, tanWide);
+      // Turn and tilt the aim the least that brings every point inside the window.
+      const tanSide = tanFov * camera.aspect;
+      const turn = THREE.MathUtils.clamp(0, spanRight - win.right * tanSide, spanLeft - win.left * tanSide);
+      const tilt = THREE.MathUtils.clamp(0, Math.max(lowestTilt(reach), spanHigh - win.top * tanFov), spanLow - win.bottom * tanFov);
+      shot.offset.copy(fitRight).multiplyScalar(turn * reach).addScaledVector(fitUp, tilt * reach);
+      shot.fitDistance = d;
+      shot.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanFov));
+    }
+    // The summit orbit (wide lens, any bearing): it circles the car itself, which keeps it
+    // clear of the card, aimed a little up the rocket, far enough out to fit everything.
+    const top = shots[shots.length - 1];
+    fitBox.setFromPoints(top.points).getCenter(summitFit.centre);
+    summitFit.centre.set(0, Math.max(4, summitFit.centre.y * 0.6), 0);
+    // Where across the screen the car should sit: the middle of the part the card leaves clear.
+    summitFit.across = Math.max(0, (win.left + win.right) / 2) * Math.tan(THREE.MathUtils.degToRad(baseFov) / 2) * camera.aspect;
+    // Out far enough that anything beside the car fits across the frame at any bearing,
+    // and the top of the cameo fits under the top edge.
+    const reachOut = top.points.reduce((r, p) => Math.max(r, Math.hypot(p.x, p.z)), 0);
+    const rise = top.points.reduce((r, p) => Math.max(r, p.y), 0) - summitFit.centre.y;
+    const tanUp = Math.tan(THREE.MathUtils.degToRad(baseFov) / 2);
+    summitFit.radius = Math.max(
+      120,
+      reachOut * (1 + 1 / (tanUp * camera.aspect * FIT_MARGIN)),
+      reachOut + rise / (tanUp * (portrait ? 0.7 : 1) * FIT_MARGIN),
+    );
+  }
+  const summitFit = { centre: new THREE.Vector3(0, 4, 0), radius: 120, across: 0 };
+
+  const shotNow = { angle: 0, distance: CLOSE.distance, offset: new THREE.Vector3(), fov: 40 };
   function shotAt(trip) {
     let a = shots[0];
     let b = shots[0];
@@ -459,7 +606,9 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     let delta = b.angle - a.angle;
     delta = Math.atan2(Math.sin(delta), Math.cos(delta)); // shortest way round
     shotNow.angle = a.angle + delta * f;
-    shotNow.distance = a.distance + (b.distance - a.distance) * f;
+    shotNow.distance = a.fitDistance + (b.fitDistance - a.fitDistance) * f;
+    shotNow.offset.lerpVectors(a.offset, b.offset, f);
+    shotNow.fov = a.fov + (b.fov - a.fov) * f;
     return shotNow;
   }
 
@@ -502,8 +651,9 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
 
     const shot = shots[returnTo];
     tmp2.set(Math.cos(shot.angle), 0, Math.sin(shot.angle));
-    landPose.position.copy(landPoint).addScaledVector(tmp2, shot.distance).addScaledVector(up, CLOSE.height * (shot.distance / CLOSE.distance));
-    landPose.target.copy(carPos).addScaledVector(up, CLOSE.lookAbove);
+    landPose.position.copy(landPoint).addScaledVector(tmp2, shot.fitDistance)
+      .addScaledVector(up, CLOSE.height * (shot.fitDistance / CLOSE.distance));
+    landPose.target.copy(carPos).add(shot.offset).addScaledVector(up, CLOSE.lookAbove);
 
     out.position.copy(trackPose.position);
     out.target.copy(trackPose.target);
@@ -522,13 +672,17 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   let summitAngle = 0;
   let summitStart = 0;
   function summitPose(out, time) {
+    // Orbit the car, far enough out to keep the cameo in frame too, aimed so the car sits
+    // in the middle of the screen the card leaves clear.
+    tmp.copy(carPos).add(summitFit.centre);
     if (state.summit < 0.001) {
-      summitAngle = Math.atan2(camPos.x - carPos.x, camPos.z - carPos.z);
+      summitAngle = Math.atan2(camPos.x - tmp.x, camPos.z - tmp.z);
       summitStart = time;
     }
     const angle = summitAngle + (time - summitStart) * 0.06;
-    out.position.set(carPos.x + Math.sin(angle) * 120, carPos.y + 38, carPos.z + Math.cos(angle) * 120);
-    out.target.copy(carPos).setY(carPos.y + 4);
+    const r = summitFit.radius;
+    out.position.set(tmp.x + Math.sin(angle) * r, carPos.y + 38 * (r / 120), tmp.z + Math.cos(angle) * r);
+    out.target.set(tmp.x - Math.cos(angle) * summitFit.across * r, tmp.y, tmp.z + Math.sin(angle) * summitFit.across * r);
     return out;
   }
 
@@ -584,10 +738,12 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     else camera.clearViewOffset();
     camera.fov = baseFov;
     camera.updateProjectionMatrix();
+    refit();
     routeMaterial.resolution.set(width, height);
     ghostMaterial.resolution.set(width, height);
     flightMaterial.resolution.set(width, height);
     thrusters.object.material.uniforms.scale.value = renderer.getDrawingBufferSize(tmp2Size).y * 0.5;
+    vents.object.material.uniforms.scale.value = thrusters.object.material.uniforms.scale.value;
   }
 
   /**
@@ -708,7 +864,8 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     // Telephoto at the stops: compresses the background like a car photo shoot.
     const airborne = flight ? smooth(flown / 0.12) * (1 - smooth((flown - 0.86) / 0.14)) : 0;
     const zoom = closeness * smooth(state.hero) * (1 - smooth(state.summit)) * (1 - smooth(state.projects)) * (1 - airborne);
-    const fov = THREE.MathUtils.lerp(baseFov, baseFov * (portrait ? 0.8 : 0.62), zoom);
+    // shotNow is this frame's stop shot (chasePose ran above), its lens fitted to the car and cameo.
+    const fov = THREE.MathUtils.lerp(baseFov, shotNow.fov, zoom);
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -726,6 +883,7 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
 
     snow.update(dt, camera, reducedMotion ? 0 : 0.85);
     clouds.update(reducedMotion ? 0 : dt, camera);
+    updateCameos(dt, reducedMotion);
     adaptResolution(dt);
     renderer.render(scene, camera);
   }
@@ -896,6 +1054,349 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     }
   }
 
+  // ---------- Cameos: a model or a basecamp beside the road at each stop ----------
+  const routeProbe = new THREE.Vector3();
+  const placed = []; // { name, station, centre }, for ?debug
+  let rocket = null; // { base, height, radius } once the Electron stands at the summit
+  let swap = null; // { before, after }: the return stop's cameo changes once the car has flown back
+  const camps = [];
+
+  /** The road within 300 m (along it) of stop i, every 2 m. */
+  const roadCache = [];
+  function roadNear(i) {
+    if (!roadCache[i]) {
+      roadCache[i] = [];
+      const span = 300 / route.length;
+      for (let t = Math.max(0, stations[i] - span); t <= Math.min(1, stations[i] + span); t += 2 / route.length) {
+        roadCache[i].push(route.pointAt(t, new THREE.Vector3()));
+      }
+    }
+    return roadCache[i];
+  }
+
+  /** True when the box (centre on the ground, axis along its length) keeps clear of the road and the flight. */
+  function clearOfTraffic(i, centre, axis, halfWidth, halfLength, height) {
+    const across = tmp.crossVectors(up, axis).normalize();
+    const pad = CAR_BOX.halfWidth + 1.5;
+    const inside = (q, extra = 0) => {
+      tmp2.subVectors(q, centre);
+      return Math.abs(tmp2.dot(across)) < halfWidth + pad + extra && Math.abs(tmp2.dot(axis)) < halfLength + pad + extra;
+    };
+    for (const q of roadNear(i)) if (inside(q)) return false;
+    // The flight leaves the summit and comes down onto the return stop: keep its path clear too.
+    if (flight && (i === returnTo || i === stopCount - 1)) {
+      for (let s = 0; s <= 120; s += 1) {
+        const p = flight.getPoint(i === returnTo ? 1 - s / 600 : s / 600, routeProbe);
+        if (p.y < centre.y + height + 6 && inside(p, 2)) return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Picks a spot beside the stop as the stop's camera sees it: next to the parked car
+   * on screen (never in front of it, and mostly in view if behind it), preferably on the
+   * side the car drove in from, so it drives past the cameo; clear of the road, on the
+   * levelest ground nearby, in plain view, and on screen-right, away from the job card.
+   * Vehicles park at three-quarters to the camera, nose the way the road runs;
+   * `faceCamera` turns the front (+Z) straight to the camera instead.
+   */
+  function findSpot(i, halfWidth, halfLength, height, faceCamera) {
+    const point = stationPoints[i];
+    const along = route.tangentAt(stations[i], 0.004, new THREE.Vector3()).setY(0).normalize();
+    const view = new THREE.Vector3(Math.cos(shots[i].angle), 0, Math.sin(shots[i].angle)); // stop -> camera
+    const right = new THREE.Vector3().crossVectors(up, view).normalize(); // across the frame
+    const eye = point.clone().addScaledVector(view, shots[i].distance).addScaledVector(up, CLOSE.height);
+    const carBearing = Math.atan2(point.x - eye.x, point.z - eye.z);
+    const carHalfAngle = Math.atan(CAR_BOX.halfLength / shots[i].distance);
+    const across = new THREE.Vector3().crossVectors(up, along).normalize();
+    // Vehicles: three-quarters to the camera, nose the way the road runs. Camps: facing it.
+    const facing = faceCamera
+      ? view.clone()
+      : right.clone().multiplyScalar(right.dot(along) >= 0 ? 1 : -1).addScaledVector(view, 0.45).normalize();
+    const facingSide = new THREE.Vector3().crossVectors(up, facing).normalize();
+    const halfOnScreen = Math.abs(facing.dot(right)) * halfLength + Math.abs(facingSide.dot(right)) * halfWidth;
+    const halfAcrossRoad = Math.abs(facing.dot(across)) * halfLength + Math.abs(facingSide.dot(across)) * halfWidth;
+    const halfAlongRoad = Math.abs(facing.dot(along)) * halfLength + Math.abs(facingSide.dot(along)) * halfWidth;
+
+    // Two families of spots: beside the car across the frame (with some depth), and on
+    // the road's shoulder just behind or ahead of the car, which stays level on steep faces.
+    const spots = [];
+    const besideCar = CAR_BOX.halfLength + halfOnScreen;
+    for (const sideSign of [-1, 1]) for (const lateral of [0.45, 0.7, 1, 1.3, 1.7, 2.3]) for (const depth of [-30, -20, -12, -6, 0, 8, 16, 26, 38, 52, 70]) {
+      spots.push({ extra: Math.max(0, lateral - 1) * besideCar, depth, centre: point.clone()
+        .addScaledVector(right, sideSign * lateral * besideCar)
+        .addScaledVector(view, -depth) });
+    }
+    for (const direction of [-1, 1]) for (const gap of [2, 8, 16]) for (const sideSign of [-1, 1]) for (const shoulder of [1, 4, 9]) {
+      spots.push({ extra: gap, depth: 0, centre: point.clone()
+        .addScaledVector(along, direction * (CAR_BOX.halfLength + halfAlongRoad + gap))
+        .addScaledVector(across, sideSign * (CAR_BOX.halfWidth + 2 + halfAcrossRoad + shoulder)) });
+    }
+
+    let best = null;
+    let bestScore = -Infinity;
+    for (const { centre, extra, depth } of spots) {
+      centre.y = ground.elevation(centre.x, centre.z);
+      if (!clearOfTraffic(i, centre, facing, halfWidth, halfLength, height)) continue;
+      const offset = tmp.subVectors(centre, point);
+      const screenRight = offset.dot(right) >= 0;
+      const behind = offset.dot(along) < 0; // the car has just driven past it
+      const away = Math.hypot(offset.x, offset.z);
+      // Overlap with the car on screen, in radians of bearing.
+      const range = Math.hypot(centre.x - eye.x, centre.z - eye.z);
+      let separation = Math.abs(Math.atan2(centre.x - eye.x, centre.z - eye.z) - carBearing);
+      separation = Math.min(separation, Math.PI * 2 - separation);
+      const cameoHalfAngle = Math.atan(halfOnScreen / range);
+      const overlap = Math.max(0, (carHalfAngle + cameoHalfAngle) * 1.05 - separation);
+      // In front of the car it would hide it: never. Behind it, the car may cover a
+      // little of it (a car parked in front of a truck), as long as most stays in view.
+      const blocking = range < shots[i].distance - 2
+        ? overlap * 400
+        : 60 * Math.max(0, 0.85 - (1 - overlap / (2 * cameoHalfAngle)));
+      let low = Infinity;
+      let high = -Infinity;
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const y = ground.elevation(
+          centre.x + facing.x * a * halfLength + facingSide.x * b * halfWidth,
+          centre.z + facing.z * a * halfLength + facingSide.z * b * halfWidth,
+        );
+        low = Math.min(low, y);
+        high = Math.max(high, y);
+      }
+      // The cameo stands on a base level with the highest ground under it, walled down to
+      // the lowest: the wall's foot must stay off the road too, and on steep ground the
+      // base must not stand in front of the car.
+      const seat = high;
+      const bank = (high - low + 2) * TERRACE_BANK + 1.5;
+      if (!clearOfTraffic(i, centre, facing, halfWidth + bank, halfLength + bank, height)) continue;
+      const moundInFront = high - low > 2.5 && range < shots[i].distance ? 20 : 0;
+      // Hidden behind a rise from the stop's camera? (Checked low on the cameo.)
+      let hidden = 0;
+      for (let s = 1; s < 10; s += 1) {
+        const f = s / 10;
+        const y = eye.y + (seat + height * 0.35 - eye.y) * f;
+        hidden = Math.max(hidden, ground.elevation(eye.x + (centre.x - eye.x) * f, eye.z + (centre.z - eye.z) * f) - y);
+      }
+      // Screen right is preferred (the job card sits on the left on wide screens), and
+      // level with the car, so both share the frame without the camera backing far off.
+      const score = -blocking - moundInFront - (high - low) * 2 - Math.max(0, hidden) * 6 - (screenRight ? 0 : 18)
+        - (behind ? 0 : 4) - extra * 0.25 - (depth < 0 ? -depth * 0.8 : depth * 0.15)
+        - Math.abs(seat - point.y) * 1.5 - Math.max(0, away - 30) * 0.4;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { centre, axis: facing, score, why: { blocking, spread: high - low, hidden, dy: seat - point.y, depth, extra, screenRight, behind } };
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Plans one cameo at stop i: picks its spot, builds its base, and adds it to that
+   * stop's framing. Returns the anchor the model goes in (origin on the base's top,
+   * +Z forward).
+   */
+  function placeCameo(i, size, { name, faceCamera = false, upright = false }) {
+    const halfWidth = size.x / 2;
+    const halfLength = size.z / 2;
+    const pad = upright ? 4.5 : BASE_MARGIN; // the launch pad also holds its tower and tanks
+    // The stop's best camera bearing may leave no good spot (a cramped or sheer stretch:
+    // only under the card, half hidden, or none). Then weigh its runner-up bearings too,
+    // and keep the best camera-and-spot pair. Spots are sized for the whole base.
+    const shot = shots[i];
+    const trySpot = () => findSpot(i, halfWidth + pad, halfLength + pad, size.y, faceCamera);
+    let spot = trySpot();
+    const poor = (s) => !s || !s.why.screenRight || s.why.blocking > 5 || s.why.hidden > 2;
+    if (poor(spot)) {
+      const original = { angle: shot.angle, distance: shot.distance, loss: 0 };
+      let chosen = original;
+      let bestTotal = spot ? spot.score : -Infinity;
+      for (const option of shot.alternatives) {
+        shot.angle = option.angle;
+        shot.distance = option.distance;
+        const candidate = trySpot();
+        if (candidate && !poor(candidate) && candidate.score - option.loss * 12 > bestTotal) {
+          bestTotal = candidate.score - option.loss * 12;
+          spot = candidate;
+          chosen = option;
+        }
+      }
+      shot.angle = chosen.angle;
+      shot.distance = chosen.distance;
+    }
+    if (!spot) return null;
+    // Every cameo stands on a level base cut into the slope: snow for vehicles and camps,
+    // concrete for the launch pad (wide enough for its tower and tanks).
+    const view = new THREE.Vector3(Math.cos(shot.angle), 0, Math.sin(shot.angle));
+    const roadClear = (x, z, radius) => roadNear(i).every((q) => Math.hypot(q.x - x, q.z - z) > radius + CAR_BOX.halfWidth + 1);
+    const built = createBase({
+      ground: ground.elevation,
+      centre: spot.centre,
+      axis: spot.axis,
+      halfWidth: halfWidth + pad,
+      halfLength: halfLength + pad,
+      view,
+      isClear: roadClear,
+      style: upright ? "pad" : "snow",
+    });
+    scene.add(built.object);
+    const base = built.top;
+    const anchor = new THREE.Group();
+    anchor.position.set(spot.centre.x, base, spot.centre.z);
+    anchor.rotation.y = Math.atan2(spot.axis.x, spot.axis.z);
+    scene.add(anchor);
+    if (upright) {
+      anchor.add(launchPadKit(halfWidth, size.y));
+      rocket = { base: anchor.position.clone(), height: size.y, radius: halfWidth };
+    } else if (!faceCamera) {
+      anchor.add(createContactShadow(size.x * 1.25, size.z * 1.12), conesKit(halfWidth, halfLength));
+    }
+    const from = stationPoints[i];
+    const local = spot.centre.clone().sub(from).setY(base - from.y);
+    shots[i].points.push(...boxCorners(local, spot.axis, halfWidth, halfLength, 0, size.y));
+    placed.push({ name, station: i, centre: anchor.position.clone(), why: spot.why });
+    return anchor;
+  }
+
+  /** A few traffic cones at the front corners of a vehicle's base, in the anchor's frame. */
+  function conesKit(halfWidth, halfLength) {
+    const cone = mergeGeometries([
+      new THREE.ConeGeometry(0.3, 0.75, 8).translate(0, 0.42, 0).toNonIndexed(),
+      new THREE.BoxGeometry(0.62, 0.06, 0.62).translate(0, 0.03, 0).toNonIndexed(),
+    ].map((g) => (g.deleteAttribute("uv"), g)));
+    const cones = new THREE.InstancedMesh(cone, new THREE.MeshStandardMaterial({ color: ORANGE, roughness: 0.7, flatShading: true }), 3);
+    const spots = [[halfWidth + 0.9, halfLength + 0.6], [halfWidth + 0.9, halfLength - 1.6], [-halfWidth - 0.9, halfLength + 0.4]];
+    const m = new THREE.Matrix4();
+    spots.forEach(([x, z], k) => cones.setMatrixAt(k, m.compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(CAR_SCALE * 0.9, CAR_SCALE * 0.9, CAR_SCALE * 0.9))));
+    cones.castShadow = true;
+    return cones;
+  }
+
+  /**
+   * Launch pad dressing for the rocket, in the anchor's frame (rocket at the origin):
+   * a white strongback tower with arms reaching to the rocket, two propellant tanks on
+   * cradles, and a contact shadow at the foot.
+   */
+  function launchPadKit(radius, height) {
+    const kit = new THREE.Group();
+    const white = new THREE.MeshStandardMaterial({ color: "#dfe4e9", roughness: 0.6, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: "#3b3f44", roughness: 0.7, flatShading: true });
+    const beams = [];
+    const towerX = radius + 2.4;
+    const towerH = height * 0.9;
+    for (const z of [-0.8, 0.8]) for (const x of [towerX - 0.6, towerX + 0.6]) beams.push(new THREE.BoxGeometry(0.3, towerH, 0.3).translate(x, towerH / 2, z));
+    for (let y = 2.5; y < towerH; y += 2.8) {
+      beams.push(new THREE.BoxGeometry(1.5, 0.18, 0.18).translate(towerX, y, -0.8), new THREE.BoxGeometry(1.5, 0.18, 0.18).translate(towerX, y, 0.8));
+      beams.push(new THREE.BoxGeometry(0.18, 0.18, 1.9).translate(towerX - 0.6, y, 0), new THREE.BoxGeometry(0.18, 0.18, 1.9).translate(towerX + 0.6, y, 0));
+    }
+    for (const y of [height * 0.3, height * 0.55, height * 0.8]) beams.push(new THREE.BoxGeometry(towerX - radius - 0.2, 0.35, 0.5).translate((towerX + radius) / 2 - 0.4, y, 0));
+    const tower = new THREE.Mesh(mergeGeometries(beams), white);
+    // Two upright propellant tanks on short skirts, on the far side of the pad.
+    const tanks = [];
+    for (const z of [-1.6, 1.6]) {
+      tanks.push(new THREE.CapsuleGeometry(1, 2.6, 4, 10).translate(-radius - 2.4, 2.6, z));
+      tanks.push(new THREE.CylinderGeometry(0.85, 0.95, 0.8, 10).translate(-radius - 2.4, 0.4, z));
+    }
+    const tankMesh = new THREE.Mesh(mergeGeometries(tanks.map((g) => (g.deleteAttribute("uv"), g.toNonIndexed()))), white);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(radius + 1.2, radius + 1.4, 0.08, 12).translate(0, 0.04, 0), dark); // flame deflector
+    tower.castShadow = tankMesh.castShadow = ring.castShadow = true;
+    tower.receiveShadow = tankMesh.receiveShadow = ring.receiveShadow = true;
+    kit.add(tower, tankMesh, ring, createContactShadow(radius * 5, radius * 5, 0.45));
+    return kit;
+  }
+
+  /** World-space size of a model cameo before it loads, on the generous side, so its spot and framing are fixed up front. */
+  function plannedSize(cameo) {
+    const factor = CAR_SCALE * (cameo.scale ?? 1);
+    if (cameo.height) {
+      const height = cameo.height * factor;
+      return new THREE.Vector3(height * 0.12, height, height * 0.12);
+    }
+    const length = cameo.length * factor;
+    return new THREE.Vector3(length * 0.5, length * 0.65, length);
+  }
+
+  // Every spot (and so every stop's framing) is settled now; models drop in once loaded.
+  const pending = [];
+  for (let i = 0; i < stopCount; i += 1) {
+    const cameo = cameos[i];
+    if (!cameo) continue;
+    if (!cameo.model) {
+      const camp = createBasecamp({ logoUrl: cameo.logo });
+      camp.object.scale.setScalar(BASECAMP_SCALE);
+      const anchor = placeCameo(i, camp.size.clone().multiplyScalar(BASECAMP_SCALE), { name: `basecamp ${i}`, faceCamera: true });
+      if (anchor) {
+        anchor.add(camp.object);
+        camps.push({ ...camp, at: anchor.position });
+      }
+      continue;
+    }
+    // The return stop holds two models in one spot (before and after the flight), sized for the bigger.
+    const late = i === returnTo && returnCameo ? returnCameo : null;
+    const size = plannedSize(cameo.model);
+    if (late) size.max(plannedSize(late));
+    const anchor = placeCameo(i, size, { name: `cameo ${i}`, upright: Boolean(cameo.model.height) });
+    if (anchor) pending.push({ anchor, model: cameo.model, late });
+  }
+
+  const loadCameo = (cameo) => loadProp({
+    url: cameo.model,
+    length: cameo.length && cameo.length * CAR_SCALE,
+    height: cameo.height && cameo.height * CAR_SCALE,
+    scale: cameo.scale ?? 1,
+  });
+
+  /** Loads the 3D cameos in the background, after the scene is up, so they never hold up the first frame. */
+  async function loadCameos() {
+    await Promise.all(pending.map(async ({ anchor, model, late }) => {
+      try {
+        const [object, after] = await Promise.all([loadCameo(model), late && loadCameo(late)]);
+        await renderer.compileAsync(object, camera, scene);
+        anchor.add(object);
+        if (after) {
+          await renderer.compileAsync(after, camera, scene);
+          after.visible = false;
+          anchor.add(after);
+          swap = { before: object, after };
+        }
+      } catch (error) {
+        console.warn("Cameo failed to load:", model.model, error);
+      }
+    }));
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  let ventClock = 0;
+  const ventOrigin = new THREE.Vector3();
+  const ventDir = new THREE.Vector3();
+  /** Per frame: the swap at the return stop, flags in the wind, and the rocket's cold vapour. */
+  function updateCameos(dt, reducedMotion) {
+    if (swap) {
+      const late = flown >= 0.5;
+      if (swap.after.visible !== late) {
+        swap.after.visible = late;
+        swap.before.visible = !late;
+        renderer.shadowMap.needsUpdate = true;
+      }
+    }
+    if (reducedMotion) return;
+    for (const camp of camps) {
+      if (camp.at.distanceToSquared(camera.position) < 2500 ** 2) camp.update(clock);
+    }
+    // Electron on the pad vents liquid-oxygen boil-off: thin white wisps from the upper stage.
+    if (rocket && rocket.base.distanceToSquared(camera.position) < 3000 ** 2) {
+      ventClock += dt;
+      if (ventClock > 0.11) {
+        ventClock = 0;
+        const a = Math.random() * Math.PI * 2;
+        ventDir.set(Math.cos(a), -0.25, Math.sin(a));
+        const level = Math.random() < 0.5 ? 0.62 : 0.8;
+        ventOrigin.copy(rocket.base).addScaledVector(up, rocket.height * level).addScaledVector(ventDir, rocket.radius * 0.6);
+        vents.emit(ventOrigin, ventDir, { count: 1, speed: 3.5, spread: 0.5, size: 2.2, life: 2.4 });
+      }
+    }
+    vents.update(dt);
+  }
 
   resize();
   renderer.shadowMap.needsUpdate = true;
@@ -904,6 +1405,7 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   update(0);
   await renderer.compileAsync(scene, camera);
   onProgress(1, "Ready");
+  const cameosReady = loadCameos();
 
   return {
     state,
@@ -934,6 +1436,13 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
       }
       return { min: Math.round(min * 10) / 10, at };
     },
+    cameosReady,
+    /** Where each cameo stands, and how far out each stop's camera sits to fit it. */
+    cameos: () => ({
+      placed: placed.map(({ name, station, centre, why }) => ({ name, station, centre: centre.toArray().map(Math.round), why })),
+      shots: shots.map((s) => ({ distance: Math.round(s.fitDistance), fov: Math.round(s.fov * 10) / 10, offset: s.offset.toArray().map(Math.round) })),
+      summitRadius: Math.round(summitFit.radius),
+    }),
     debug: () => ({ rumble, eased: camPos.clone(), camera: camera.position.clone(), pose: pose.position.clone(), car: carPos.clone(), ground: ground.elevation(camera.position.x, camera.position.z), fov: camera.fov }),
     raycastPeak(clientX, clientY, radius = 60) {
       const p = project(projectsPeak);

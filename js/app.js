@@ -325,6 +325,28 @@ function readScroll(world, sections) {
 }
 
 /**
+ * Shares of the screen the page covers over a stop shot: the header above, the job
+ * card beside (wide layouts) or below (stacked layouts), and the timeline bar below.
+ * The 3D view frames each stop's car and cameo in what's left.
+ */
+function frameCover() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  // Measured against the sticky stage (one screen tall), wherever the page is scrolled.
+  const stage = $(".stage").getBoundingClientRect();
+  const card = $("[data-stop-card]").getBoundingClientRect();
+  const bar = $("[data-timeline]").getBoundingClientRect();
+  if (!stage.height || !card.width || !bar.width) return {};
+  const cardTop = card.top - stage.top;
+  const stacked = cardTop > h * 0.45; // the card sits under the scene, not beside it
+  return {
+    top: $(".header").getBoundingClientRect().bottom / h,
+    left: stacked ? 0 : card.right / w,
+    bottom: Math.min(bar.top - stage.top, stacked ? cardTop : h) / h,
+  };
+}
+
+/**
  * Camera closeness and the active stop come from where the car actually is
  * (it trails the scroll while driving), so cards and shots never get ahead of it.
  */
@@ -376,6 +398,10 @@ async function boot() {
       canvas,
       stopCount: roadStops,
       returnTo,
+      // What stands beside the road at each stop: a model, or a basecamp with the logo.
+      cameos: climb.slice(0, roadStops).map((job) => ({ model: job.cameo, logo: job.logo })),
+      returnCameo: returnTo >= 0 ? climb[climb.length - 1].cameo ?? null : null,
+      frameCover,
       quality: isSmall
         ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900 }
         : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 1600 },
@@ -463,7 +489,11 @@ async function boot() {
     });
   }
   const timeline = buildTimeline(goToChapter);
-  const placePins = createPins(world, goToChapter);  const navLinks = [...document.querySelectorAll("[data-nav]")];
+  const placePins = createPins(world, goToChapter);
+  const navLinks = [...document.querySelectorAll("[data-nav]")];
+  // Stop shots frame around the job card and timeline, which are laid out only now.
+  world.resize();
+  headingFonts.catch(() => {}).then(() => world.resize());
 
   window.addEventListener("resize", () => world.resize());
   window.addEventListener("pointermove", (event) => {
