@@ -1,4 +1,4 @@
-.roles__panel {
+﻿.roles__panel {
   width: min(1100px, 100%);
   padding: clamp(14px, 2vw, 26px);
   border-radius: 24px;
@@ -120,7 +120,8 @@
 
 /* Laptop heights: tighten slightly so 10 rows fit at 1280x720 */
 @media (min-width: 641px) and (max-height: 800px) {
-  .roles__cell { padding-top: 7px; padding-bottom: 7px; }
+  .roles__cell { padding-top: 5px; padding-bottom: 5px; }
+  .roles__sub { line-height: 1.2; }
 }
 
 /* Short screens */
@@ -133,7 +134,7 @@
   .roles__sub { margin-top: 0; }
 }
 
-/* Phones */
+/* Phones: two-line grid cards, nothing truncated */
 @media (max-width: 640px) {
   .roles__panel { padding: 10px; border-radius: 18px; }
 
@@ -152,14 +153,14 @@
 
   .roles__row {
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) auto;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     grid-template-areas:
       "logo company dates"
-      "logo role role";
+      "logo role dates";
     column-gap: 10px;
     row-gap: 1px;
-    align-items: center;
-    padding: 8px 6px;
+    align-items: start;
+    padding: 7px 4px;
     box-sizing: border-box;
   }
   .roles__row + .roles__row { border-top: 1px solid rgba(11, 26, 42, 0.08); }
@@ -167,45 +168,81 @@
 
   /* Company cell dissolves so logo and name can be placed independently */
   .roles__company { display: contents; }
-  .roles__cell { padding: 0; min-width: 0; width: auto; }
+  .roles__cell {
+    padding: 0;
+    min-width: 0;
+    width: auto;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
 
   .roles__table td:nth-child(n) { width: auto; }
+  /* Exactly wide enough for "Sep 2026 –" in the mono font, so ranges break at the dash.
+     (Needs this specificity to beat the td:nth-child(n) reset above.) */
+  .roles__table td.roles__dates { width: 10.5ch; }
 
-  .roles__logo { grid-area: logo; margin: 0; align-self: center; }
+  .roles__logo { grid-area: logo; margin: 0; align-self: start; width: 28px; height: 28px; }
   .roles__name {
     grid-area: company;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .roles__role {
+    grid-area: role;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.25;
+    color: var(--ink);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .roles__title { white-space: normal; overflow-wrap: anywhere; }
+  .roles__sub {
+    display: block;
+    margin: 1px 0 0;
+    font-size: 11.5px;
+    line-height: 1.25;
+    color: var(--ink-3);
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
   }
   .roles__dates {
     grid-area: dates;
-    font-size: 11px;
+    align-self: start;
+    justify-self: end;
+    font-size: 10.5px;
+    line-height: 1.25;
     text-align: right;
+    white-space: normal;
   }
-  .roles__now { margin-left: 6px; padding: 1px 6px; font-size: 9px; }
-  .roles__role {
-    grid-area: role;
-    font-size: 13px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .roles__now {
+    display: block;
+    width: fit-content;
+    margin: 3px 0 0 auto;
+    padding: 1px 6px;
+    font-size: 9px;
   }
-  .roles__sub { display: inline; margin: 0 0 0 6px; font-size: 0.9em; }
-  .roles__sub::before { content: "· "; }
 }
 
-/* Shorter phones: tighter rows so the whole table and its heading fit on one screen. */
+/* Shorter phones: slightly tighter rows (page may scroll if still taller). */
+/* Shorter phones: slightly smaller type and tighter rows so heading + table fit one screen. */
 @media (max-width: 640px) and (max-height: 740px) {
-  .roles__row { padding: 4px 6px; line-height: 1.25; }
-  .roles__logo { width: 28px; height: 28px; }
-  .roles__row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .roles__row { padding: 4px 4px; }
+  .roles__name { font-size: 13px; }
+  .roles__title { font-size: 12px; line-height: 1.2; }
+  .roles__sub { font-size: 10.5px; line-height: 1.2; }
+  .roles__dates { font-size: 10px; }
 }
 
 @media (max-width: 640px) and (max-height: 520px) {
-  .roles__row { padding: 5px 6px; grid-template-columns: 26px minmax(0, 1fr) auto; }
+  .roles__row { padding: 4px 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

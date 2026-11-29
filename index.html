@@ -14,16 +14,12 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@500;600&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.css">
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/cursor.css">
   <link rel="stylesheet" href="css/timeline.css">
   <link rel="stylesheet" href="css/roles.css">
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" crossorigin>
-  <link rel="preload" href="assets/models/miata.glb" as="fetch" crossorigin>
-  <link rel="preload" href="assets/terrain/terrain.png" as="fetch" crossorigin>
-
+  <!-- The import map must come before any module loads, including modulepreloads. -->
   <script type="importmap">
     {
       "imports": {
@@ -36,6 +32,20 @@
       }
     }
   </script>
+  <!-- Fetch the 3D code, model and terrain in parallel with the page, not after it. -->
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/Line2.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineGeometry.js" crossorigin>
+  <link rel="modulepreload" href="js/scene/world.js">
+  <link rel="modulepreload" href="js/scene/terrain.js">
+  <link rel="modulepreload" href="js/scene/route.js">
+  <link rel="modulepreload" href="js/scene/car.js">
+  <link rel="preload" href="assets/models/miata.glb" as="fetch" crossorigin>
+  <link rel="preload" href="assets/terrain/terrain.png" as="fetch" crossorigin>
+
+
   <script type="module" src="js/app.js"></script>
 </head>
 <body class="is-loading">
@@ -47,27 +57,24 @@
 
   <!-- Preloader -->
   <div class="loader" data-loader role="status" aria-live="polite">
-    <div class="loader__top">
-      <img class="loader__mark" src="favicon.svg" width="36" height="36" alt="">
-      <span>Cyrus Yu</span>
-    </div>
-    <div class="loader__count"><span data-loader-count>0</span><small>%</small></div>
-    <div class="loader__bottom">
-      <span data-loader-label>Warming up</span>
-      <div class="loader__bar"><span data-loader-bar></span></div>
-    </div>
+    <p class="loader__text">
+      <span>Loading</span>
+      <span class="loader__sep" aria-hidden="true">·</span>
+      <span class="loader__count"><span data-loader-count>0</span>%</span>
+    </p>
+    <div class="loader__bar" aria-hidden="true"><span data-loader-bar></span></div>
   </div>
 
   <header class="header">
-    <a class="header__brand" href="#top" aria-label="Back to top" data-cursor-label="Top">
+    <a class="header__brand" href="#top" aria-label="Back to top" data-go="top">
       <img src="favicon.svg" width="40" height="40" alt="">
     </a>
     <nav class="header__nav" aria-label="Sections">
-      <a href="#experience" data-nav>Experience</a>
-      <a href="#projects" data-nav>Projects</a>
-      <a href="#contact" data-nav>Contact</a>
+      <a href="#experience" data-nav data-go="experience">Experience</a>
+      <a href="#projects" data-nav data-go="projects">Projects</a>
+      <a href="#contact" data-nav data-go="contact">Contact</a>
     </nav>
-    <a class="header__cta" href="mailto:cyrusyu73@gmail.com" data-magnetic><span data-magnetic-inner>Say hi</span></a>
+    <a class="header__cta" href="#contact" data-go="contact">Say hi</a>
   </header>
 
   <!-- Map pins projected from 3D -->
@@ -125,7 +132,7 @@
 
     <section class="roles" id="roles" aria-labelledby="roles-title">
       <div class="roles__head">
-        <p class="kicker">Route 01 · Recap</p>
+        <p class="kicker">Route 01 · In a nutshell</p>
         <h2 id="roles-title" class="section-title roles__heading" data-split>Every stop</h2>
       </div>
       <div class="glass roles__panel" data-roles></div>
@@ -146,10 +153,14 @@
     <section class="contact" id="contact" aria-labelledby="contact-title">
       <p class="kicker">Summit register</p>
       <h2 id="contact-title" class="contact__title" data-split>Let's build something.</h2>
-      <a class="contact__email" href="mailto:cyrusyu73@gmail.com" data-cursor-label="Email">cyrusyu73@gmail.com</a>
+      <button class="contact__email" type="button" data-copy-email="cyrusyu73@gmail.com" aria-describedby="copy-status">
+        <span class="contact__email-text">cyrusyu73@gmail.com</span>
+        <span class="contact__email-action" data-copy-label>Copy</span>
+      </button>
+      <p class="contact__hint"><span id="copy-status" role="status" aria-live="polite" data-copy-status>Click to copy</span> · <a href="mailto:cyrusyu73@gmail.com">or open your mail app ↗</a></p>
       <div class="contact__links">
-        <a class="pill glass" href="https://www.linkedin.com/in/cyrusyu" target="_blank" rel="noopener" data-magnetic><span data-magnetic-inner>LinkedIn ↗</span></a>
-        <a class="pill glass" href="https://drive.google.com/file/d/1vAG5_Tia54t-5rqye3gPlnfsSHu3M4p9/view?usp=sharing" target="_blank" rel="noopener" data-magnetic><span data-magnetic-inner>Portfolio PDF ↗</span></a>
+        <a class="pill glass" href="https://www.linkedin.com/in/cyrusyu" target="_blank" rel="noopener">LinkedIn ↗</a>
+        <a class="pill glass" href="https://drive.google.com/file/d/1vAG5_Tia54t-5rqye3gPlnfsSHu3M4p9/view?usp=sharing" target="_blank" rel="noopener">Portfolio PDF ↗</a>
       </div>
     </section>
   </main>

@@ -50,8 +50,8 @@ img { display: block; max-width: 100%; }
 .glass {
   background: var(--frost);
   border: 1px solid var(--frost-line);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 20px 50px -20px rgba(11, 26, 42, 0.35);
 }
 
@@ -95,25 +95,18 @@ main section > * { pointer-events: auto; }
 /* ---------- Loader ---------- */
 .loader {
   position: fixed; inset: 0; z-index: 100;
-  display: grid; grid-template-rows: auto 1fr auto;
-  padding: var(--pad);
-  background: #f2f6fb;
-  color: var(--ink);
+  display: grid; place-items: center; align-content: center; gap: 22px;
+  background: #000; color: #fff;
   clip-path: inset(0 0 0 0);
 }
-.loader__top { align-items: center; }
-.loader__mark { width: 36px; height: 36px; }
-.loader__top, .loader__bottom { display: flex; justify-content: space-between; gap: 16px; font: 500 0.78rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
-.loader__bottom { flex-direction: column; }
-.loader__count {
-  align-self: end;
-  font-size: clamp(6rem, 22vw, 18rem); font-weight: 800; line-height: 0.85; letter-spacing: -0.06em;
-  font-variant-numeric: tabular-nums;
+.loader__text {
+  display: flex; align-items: baseline; gap: 0.45em;
+  font-size: clamp(1.4rem, 3.2vw, 2.4rem); font-weight: 600; letter-spacing: -0.02em;
 }
-.loader__count small { font-size: 0.3em; color: var(--accent); margin-left: 0.1em; vertical-align: top; }
-.loader__bar { height: 2px; background: rgba(11, 26, 42, 0.1); overflow: hidden; }
-.loader__bar span { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
-
+.loader__sep { color: var(--accent); }
+.loader__count { font-variant-numeric: tabular-nums; min-width: 3.2ch; }
+.loader__bar { width: min(260px, 60vw); height: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; border-radius: 2px; }
+.loader__bar span { display: block; height: 100%; background: #fff; transform-origin: left; transform: scaleX(0); }
 /* ---------- Header ---------- */
 .header {
   position: fixed; top: 0; left: 0; right: 0; z-index: 50;
@@ -148,7 +141,7 @@ main section > * { pointer-events: auto; }
   background: var(--accent); color: #fff; font-weight: 600; font-size: 0.9rem; text-decoration: none;
   transition: transform 0.4s var(--ease-out);
 }
-.header__cta span { display: inline-block; transition: transform 0.4s var(--ease-out); }
+.header__cta:hover { transform: translateY(-1px); }
 @media (max-width: 720px) {
   .header { gap: 10px; }
   .header__cta { display: none; }
@@ -302,6 +295,17 @@ main section > * { pointer-events: auto; }
   padding: calc(var(--header-h) + 12px) var(--pad) clamp(20px, 4vh, 40px);
 }
 .roles__head { width: min(1100px, 100%); }
+/* Short laptop screens: a smaller heading so the heading and full table fit together. */
+@media (min-width: 641px) and (max-height: 800px) {
+  .roles { gap: 10px; }
+  .roles__head .kicker { display: none; }
+  .roles .roles__heading { font-size: clamp(2rem, 4vw, 2.6rem); margin-top: 0; }
+}
+@media (max-width: 640px) and (max-height: 740px) {
+  .roles { gap: 8px; }
+  .roles__head .kicker { display: none; }
+  .roles .roles__heading { font-size: 1.9rem; margin-top: 0; }
+}
 .roles .roles__heading { color: #fff; filter: drop-shadow(0 6px 24px rgba(11, 26, 42, 0.3)); }
 .job-list { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); margin: 0; padding: 0; }
 
@@ -388,17 +392,25 @@ main section > * { pointer-events: auto; }
   filter: drop-shadow(0 8px 30px rgba(11, 26, 42, 0.3));
 }
 .contact__email {
-  display: inline-block; align-self: flex-start; max-width: 100%; margin-top: min(28px, 4vh);
-  padding: 0.12em 0.45em 0.18em; border-radius: 16px; overflow-wrap: anywhere;
-  font-family: var(--serif); font-style: italic; font-size: min(clamp(1.6rem, 4.5vw, 3.6rem), 8vh); line-height: 1.1;
-  text-decoration: none; color: var(--ink);
-  background-color: var(--frost-strong);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-  background: linear-gradient(var(--accent), var(--accent)) left bottom / 0 2px no-repeat;
-  transition: background-size 0.6s var(--ease-out), color 0.3s;
+  display: inline-flex; align-items: center; gap: 0.5em; align-self: flex-start; max-width: 100%;
+  margin-top: min(28px, 4vh); padding: 0.18em 0.25em 0.22em 0.5em;
+  border: 1px solid var(--frost-line); border-radius: 18px; cursor: pointer;
+  font: italic min(clamp(1.5rem, 4.5vw, 3.4rem), 8vh) / 1.1 var(--serif);
+  color: var(--ink); background: var(--frost-strong);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  /* No transform transition here: GSAP animates this element's transform on reveal. */
+  transition: border-color 0.25s, box-shadow 0.25s;
 }
-.contact__email:hover { background-size: 100% 2px; color: var(--accent); }
-.contact__links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: min(28px, 4vh); }
+.contact__email:hover { border-color: var(--accent); box-shadow: 0 6px 20px -8px rgba(255, 90, 31, 0.5); }
+.contact__email-text { overflow-wrap: anywhere; text-align: left; }
+.contact__email-action {
+  flex: none; padding: 0.35rem 0.8rem; border-radius: 999px;
+  font: 600 0.8rem/1 var(--sans); font-style: normal; letter-spacing: 0.02em;
+  background: var(--ink); color: #fff; transition: background-color 0.25s;
+}
+.contact__email.is-copied .contact__email-action { background: var(--accent); }
+.contact__hint { margin-top: 10px; font-size: 0.85rem; color: var(--ink-2); }
+.contact__hint a { color: var(--ink); text-underline-offset: 3px; }.contact__links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: min(28px, 4vh); }
 /* Short screens (phones in landscape): tighten the stacked sections so nothing falls off. */
 @media (max-height: 520px) {
   .contact { padding-top: calc(var(--header-h) + 12px); padding-bottom: 20px; }
@@ -413,7 +425,7 @@ main section > * { pointer-events: auto; }
   .stage__title, .roles__heading { font-size: 1.8rem; margin-top: 0; }
 }
 .pill { display: inline-flex; padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 0.92rem; text-decoration: none; transition: transform 0.4s var(--ease-out); }
-.pill span { display: inline-block; transition: transform 0.4s var(--ease-out); }
+.pill:hover { transform: translateY(-2px); }
 /* ---------- Fallback without WebGL ---------- */
 .no-webgl .experience { height: auto; padding: 120px var(--pad); }
 .no-webgl .stage { position: static; height: auto; display: block; }

@@ -5,7 +5,6 @@ import Lenis from "lenis";
 import { jobs } from "../data/jobs.js";
 import { formatMonth, isCurrent, monthIndex } from "./dates.js";
 import { renderProjects } from "./projects.js";
-import { initCursor, initMagnetic } from "./ui/cursor.js";
 import { createTimeline } from "./ui/timeline.js";
 import { renderRoles } from "./ui/roles.js";
 import { createSnapper } from "./ui/snap.js";
@@ -106,6 +105,42 @@ function renderCurrently() {
   $("[data-currently]").hidden = false;
 }
 
+// ---------- Contact ----------
+
+/** The email button copies the address; the status line confirms (or shows the address). */
+function initCopyEmail() {
+  const button = $("[data-copy-email]");
+  const label = $("[data-copy-label]");
+  const status = $("[data-copy-status]");
+  let timer = 0;
+  button.addEventListener("click", async () => {
+    const address = button.dataset.copyEmail;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(address);
+      copied = true;
+    } catch {
+      // Clipboard API blocked (e.g. insecure context): fall back to a selection copy.
+      const field = Object.assign(document.createElement("textarea"), { value: address });
+      field.setAttribute("readonly", "");
+      field.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+      document.body.append(field);
+      field.select();
+      copied = document.execCommand("copy");
+      field.remove();
+    }
+    button.classList.toggle("is-copied", copied);
+    label.textContent = copied ? "Copied ✓" : "Copy";
+    status.textContent = copied ? "Copied to your clipboard" : `Couldn't copy: the address is ${address}`;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      button.classList.remove("is-copied");
+      label.textContent = "Copy";
+      status.textContent = "Click to copy";
+    }, 2200);
+  });
+}
+
 // ---------- Loader ----------
 
 const loader = {
@@ -113,7 +148,8 @@ const loader = {
   shown: 0,
   set(fraction, label) {
     this.value = Math.max(this.value, fraction);
-    if (label) $("[data-loader-label]").textContent = label;
+    // Labels are announced to screen readers only; the loader itself just shows the percentage.
+    if (label) $("[data-loader]").setAttribute("aria-label", `Loading: ${label}`);
   },
   tick() {
     this.shown += (this.value - this.shown) * 0.3;
@@ -155,7 +191,7 @@ function sectionReveals() {
     scrollTrigger: { trigger: ".projects", start: "top 70%" },
   });
   // Animate the wrappers, not the pills: the pills have their own CSS transform
-  // transition (magnetic hover), which fights a GSAP transform and can leave them offset.
+  // transition (hover lift), which fights a GSAP transform and can leave them offset.
   gsap.from(".contact__email, .contact__links", {
     y: 40,
     autoAlpha: 0,
@@ -225,7 +261,6 @@ function createPins(world, scrollToStop) {
   const projectsPin = document.createElement("button");
   projectsPin.type = "button";
   projectsPin.className = "pin pin--peak pin--projects";
-  projectsPin.dataset.cursorLabel = "Explore";
   projectsPin.innerHTML = `<span class="pin__flag"></span><span class="pin__label">Projects<small>Next peak →</small></span>`;
   projectsPin.addEventListener("click", () => document.getElementById("projects").scrollIntoView());
   layer.append(projectsPin);
@@ -319,8 +354,7 @@ async function boot() {
   renderJobList();
   renderCurrently();
   renderProjects($("#projects"));
-  initCursor();
-  initMagnetic();
+  initCopyEmail();
 
   const lenis = reducedMotion ? null : new Lenis({ lerp: 0.12, wheelMultiplier: 1, touchMultiplier: 1 });
   if (lenis) {
@@ -389,10 +423,17 @@ async function boot() {
   /** Centre a panel in the viewport, or, if it is taller, align its top just under the header. */
   const headerClearance = () => $(".header").offsetHeight + 12;
   const centred = (el) => pageY(el) - Math.max(headerClearance(), (window.innerHeight - el.offsetHeight) / 2);
+  /** Heading + table as one block, centred in the space under the header (top-aligned if taller). */
+  const rolesPoint = () => {
+    const head = $(".roles__head");
+    const block = $("[data-roles]").getBoundingClientRect().bottom - head.getBoundingClientRect().top;
+    const room = window.innerHeight - headerClearance();
+    return pageY(head) - headerClearance() - Math.max(0, (room - block) / 2);
+  };
   const getPoints = () => [
     0,
     ...climb.map((_, i) => chapterPoint(i)),
-    centred($("[data-roles]")) - 40,
+    rolesPoint(),
     centred($(".projects__panel")),
     document.documentElement.scrollHeight - window.innerHeight,
   ];
@@ -400,9 +441,22 @@ async function boot() {
   const snapper = createSnapper({
     lenis: coarsePointer ? null : lenis,
     getPoints,
-    isEnabled: () => !document.querySelector("dialog[open]"),
+    isEnabled: () => !document.querySelector("dialog[open]") && !window.__noSnap, // __noSnap: ?debug testing
   });
   const goToChapter = (i) => snapper.snapTo(chapterPoint(i));
+  // Header links (and "Say hi") glide to their section instead of jumping.
+  const destinations = {
+    top: () => 0,
+    experience: () => chapterPoint(0),
+    projects: () => centred($(".projects__panel")),
+    contact: () => document.documentElement.scrollHeight - window.innerHeight,
+  };
+  for (const link of document.querySelectorAll("[data-go]")) {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      snapper.snapTo(destinations[link.dataset.go]());
+    });
+  }
   const timeline = buildTimeline(goToChapter);
   const placePins = createPins(world, goToChapter);  const navLinks = [...document.querySelectorAll("[data-nav]")];
 

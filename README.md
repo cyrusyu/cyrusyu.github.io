@@ -21,7 +21,6 @@ Libraries load from jsDelivr at pinned versions through the import map in `index
 ```
 index.html             Markup, import map
 css/styles.css         Layout, frosted-glass UI, loader, fallback styles
-css/cursor.css         Custom cursor
 js/app.js              Entry: loader, scroll -> camera state, stop cards, map pins
 js/scene/world.js      Renderer, sky, sun and shadows, snow, route line, car, camera direction
 js/scene/terrain.js    Heightmap decoding, faceted low-poly terrain, exact surface sampler
@@ -30,7 +29,6 @@ js/scene/clouds.js     Drifting cloud billboards
 js/scene/route.js      A* route planner (grade-penalised, so it finds switchbacks)
 js/scene/car.js        Loads the Miata .glb (falls back to miata-standin.js)
 js/projects.js         Collapsible project cards, galleries, photo viewer
-js/ui/cursor.js        Custom cursor and magnetic buttons
 js/ui/timeline.js      Clickable job timeline (one dot per role)
 js/ui/roles.js         Compact "Every stop" table of all roles
 js/ui/snap.js          Gentle scroll snapping to each job and section (wheel, trackpad, keys)

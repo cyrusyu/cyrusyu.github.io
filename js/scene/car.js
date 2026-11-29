@@ -28,8 +28,7 @@ function prepare(object) {
 }
 
 async function loadModel() {
-  const head = await fetch(MODEL.url, { method: "HEAD" }).catch(() => null);
-  if (!head?.ok) return null;
+  // No separate existence check: one request, and a missing file just falls back below.
 
   const loader = new GLTFLoader();
   const draco = new DRACOLoader();
