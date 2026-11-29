@@ -1,13 +1,37 @@
-# OS
+# --- Secrets: never commit these (this site needs none; it is fully static) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*secret*
+*credentials*
+id_rsa*
+id_ed25519*
+
+# --- OS ---
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Editors and tools
+# --- Editors and local tooling ---
 .vscode/
 .idea/
 .claude/
 *.swp
+*.swo
 
-# Dependencies, if any are ever added
+# --- Dependencies, builds and logs, if any are ever added ---
 node_modules/
+dist/
+build/
+.cache/
+*.log
+npm-debug.log*
+
+# --- Local scratch and backups ---
+*.bundle
+*.zip
+backups/

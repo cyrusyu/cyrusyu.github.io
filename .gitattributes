@@ -1,0 +1,9 @@
+# Consistent LF line endings in the repo, whatever OS edits it.
+* text=auto eol=lf
+
+# Binary assets: never diff or convert.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.glb binary

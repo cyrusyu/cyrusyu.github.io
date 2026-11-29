@@ -298,7 +298,12 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   // ---------- Return flight (summit -> an earlier stop) ----------
   const thrusters = createThrusters({ max: 220 });
   scene.add(thrusters.object);
-  const flight = returnTo >= 0 && returnTo < stopCount - 1 ? planFlight(stationPoints[stopCount - 1], stationPoints[returnTo]) : null;
+  // The car leaves the summit facing the way it drove up, and lands facing the way the
+  // road runs at the earlier stop, so it can roll straight on after touchdown.
+  const hasReturn = returnTo >= 0 && returnTo < stopCount - 1;
+  const launchHeading = hasReturn ? route.tangentAt(1, 0.004, new THREE.Vector3()).setY(0).normalize() : null;
+  const landHeading = hasReturn ? route.tangentAt(stations[returnTo], 0.004, new THREE.Vector3()).setY(0).normalize() : null;
+  const flight = hasReturn ? planFlight(stationPoints[stopCount - 1], stationPoints[returnTo]) : null;
   const FLIGHT_SAMPLES = 240;
   const flightPositions = [];
   if (flight) for (const p of flight.getPoints(FLIGHT_SAMPLES)) flightPositions.push(p.x, p.y, p.z);
@@ -312,35 +317,40 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   scene.add(flightLine);
 
   /**
-   * The flight arc: a steep climb off the summit, a high pass over the mountain,
-   * then a near-vertical drop onto the stop, so the car never skims a slope on the way in.
+   * The flight arc. It launches along the car's heading at about 50 degrees, arcs high
+   * over the mountain, and comes in along the road's direction at the landing stop on
+   * a ~35 degree glide, so the take-off and the touchdown both read as deliberate.
+   * Heights rise until the whole arc clears the terrain.
    */
   function planFlight(from, to) {
     const start = from.clone();
     const end = to.clone();
     const span = Math.hypot(end.x - start.x, end.z - start.z);
-    let top = Math.max(start.y, end.y) + 250 + span * 0.2;
+    const launchRun = Math.max(250, span * 0.3);
+    const landRun = Math.max(250, span * 0.35);
+    let launchRise = launchRun * 1.2; // ~50 degrees
+    let landRise = landRun * 0.7; // ~35 degrees
     const c1 = new THREE.Vector3();
     const c2 = new THREE.Vector3();
     const curve = new THREE.CubicBezierCurve3(start, c1, c2, end);
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      c1.copy(start).lerp(end, 0.15).setY(top);
-      c2.copy(end).setY(top); // directly above the landing stop
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      c1.copy(start).addScaledVector(launchHeading, launchRun).addScaledVector(up, launchRise);
+      c2.copy(end).addScaledVector(landHeading, -landRun).addScaledVector(up, landRise);
       let clear = true;
-      for (let s = 1; s < 60; s += 1) {
-        const p = curve.getPoint(s / 60);
-        const margin = s > 54 ? 6 : 45; // the last stretch is the touchdown itself
+      for (let s = 1; s < 80; s += 1) {
+        const p = curve.getPoint(s / 80);
+        const margin = s > 74 || s < 3 ? 4 : 45; // allow the lift-off and touchdown themselves
         if (p.y < ground.elevation(p.x, p.z) + margin) {
           clear = false;
           break;
         }
       }
       if (clear) break;
-      top += 200;
+      launchRise += 120;
+      landRise += 90;
     }
     return curve;
   }
-  const flightHeading = flight ? new THREE.Vector3().subVectors(flight.v3, flight.v0).setY(0).normalize() : null;
   let flightSideSign = 0; // which side the flight camera watches from, picked at lift-off
   // ---------- Camera direction ----------
   const state = { hero: 0, trip: 0, focus: 0, summit: 0, overview: 0, projects: 0, contact: 0, pointer: { x: 0, y: 0 } };
@@ -468,20 +478,55 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     position.y += lift;
   }
 
-  /** Tracks the flying car from the sunny side, far enough to see the whole arc. */
-  function flightPose(out) {
-    tmp2.copy(flightHeading);
-    side.crossVectors(tmp2, up).normalize();
+  /**
+   * Flight camera, in three beats:
+   *  1. Lift-off: the camera holds where it was (the summit shot) and watches the car launch.
+   *  2. Cruise: a side-on tracking shot that leads the car slightly.
+   *  3. Touchdown: it settles into the landing stop's usual close-up, so the hand-back
+   *     to the normal camera after landing is seamless.
+   */
+  const liftCam = new THREE.Vector3();
+  const landPoint = new THREE.Vector3();
+  const trackPose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+  const landPose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+  const heading = new THREE.Vector3();
+  function flightPose(out, f) {
+    // One fixed framing axis for the whole flight (summit -> landing), so the camera never swings.
+    heading.subVectors(flight.v3, flight.v0).setY(0).normalize();
+    side.crossVectors(heading, up).normalize();
     // Stay on whichever side the camera was already on at lift-off, so it never swings through the car.
     if (flightSideSign === 0) flightSideSign = side.dot(tmp.subVectors(camPos, carPos)) >= 0 ? 1 : -1;
     side.multiplyScalar(flightSideSign);
-    out.position.copy(carPos).addScaledVector(side, 430).addScaledVector(tmp2, -140).addScaledVector(up, 70);
-    out.target.copy(carPos);
+    trackPose.position.copy(carPos).addScaledVector(side, 230).addScaledVector(heading, -80).addScaledVector(up, 38);
+    trackPose.target.copy(carPos).addScaledVector(heading, 35);
+
+    const shot = shots[returnTo];
+    tmp2.set(Math.cos(shot.angle), 0, Math.sin(shot.angle));
+    landPose.position.copy(landPoint).addScaledVector(tmp2, shot.distance).addScaledVector(up, CLOSE.height * (shot.distance / CLOSE.distance));
+    landPose.target.copy(carPos).addScaledVector(up, CLOSE.lookAbove);
+
+    out.position.copy(trackPose.position);
+    out.target.copy(trackPose.target);
+    const lift = 1 - smooth((f - 0.01) / 0.12);
+    out.position.lerp(liftCam, lift);
+    out.target.lerp(carPos, lift);
+    blend(out, landPose, smooth((f - 0.7) / 0.22));
     return out;
   }
 
+  /**
+   * Slow orbit around the car at the summit. It starts from the camera's current
+   * bearing (captured while the orbit is inactive), so arriving never swings the
+   * camera around the car and sweeps the map pins across the screen.
+   */
+  let summitAngle = 0;
+  let summitStart = 0;
   function summitPose(out, time) {
-    const angle = time * 0.06 + 1.2;
+    if (state.summit < 0.001) {
+      summitAngle = Math.atan2(camPos.x - carPos.x, camPos.z - carPos.z);
+      summitStart = time;
+    }
+    const angle = summitAngle + (time - summitStart) * 0.06;
     out.position.set(carPos.x + Math.sin(angle) * 120, carPos.y + 38, carPos.z + Math.cos(angle) * 120);
     out.target.copy(carPos).setY(carPos.y + 4);
     return out;
@@ -571,8 +616,13 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
       trip = state.trip;
       flown = flight ? state.flight : 0;
     } else if (flown > 0 || flightTarget > 0) {
-      // At least ~4 s for the flight, faster when far behind so it never lags the scroll.
-      flown = approach(flown, flightTarget, driveDt, { minSpeed: 0.15, maxSpeed: Math.max(0.26, Math.abs(flightTarget - flown) * 1.8) });
+      // At least ~6 s for the flight, faster when far behind so it never lags the scroll.
+      // Forward: a steady ~6 s flight, the showpiece. Backward (scrolling up past it): rewind fast.
+      const rewinding = flightTarget < flown;
+      flown = approach(flown, flightTarget, driveDt, {
+        minSpeed: rewinding ? 0.3 : 0.12,
+        maxSpeed: rewinding ? Math.max(0.5, (flown - flightTarget) * 2) : 0.17,
+      });
     } else {
       // A visible drive between stops, but quick catch-up after a long scroll (e.g. back up from the end).
       trip = approach(trip, state.trip, driveDt, { minSpeed: 0.035, maxSpeed: Math.max(0.09, Math.abs(state.trip - trip) * 1.6) });
@@ -587,6 +637,12 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     }
     lastTrip = trip;
     flightGeometry.instanceCount = flight ? Math.round(flown * FLIGHT_SAMPLES) : 0;
+    // Touchdown: a ring of kicked-up snow and a short rumble, once per landing.
+    if (flight && flown >= 0.995 && !touchedDown) {
+      touchedDown = true;
+      touchdown(reducedMotion);
+    }
+    if (flown < 0.9) touchedDown = false;
     thrusters.update(reducedMotion ? 1 : dt);
 
     const drawn = Math.max(0, Math.min(segmentCount, Math.round(trip * segmentCount)));
@@ -604,11 +660,15 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     const closeness = smooth(state.focus);
     orbitPose(pose, clock);
     blend(pose, chasePose(poseA, closeness), smooth(state.hero));
-    // The summit orbit hands over to the flight camera on the same curve the flight camera fades in.
-    blend(pose, summitPose(poseB, clock), smooth(state.summit) * (1 - smooth(flown / 0.12)));
-    if (flown === 0) flightSideSign = 0;
-    // Side-on tracking shot for the flight, easing back to the close-up for touchdown.
-    if (flight && flown > 0) blend(pose, flightPose(poseB), smooth(flown / 0.12) * (1 - smooth((flown - 0.86) / 0.14)));
+    blend(pose, summitPose(poseB, clock), smooth(state.summit));
+    if (flown === 0) {
+      // On the ground: keep noting where the camera is, as the vantage point for lift-off.
+      flightSideSign = 0;
+      liftCam.copy(camPos);
+    }
+    // The flight camera starts from the current shot and ends on the landing close-up,
+    // so it can take over completely without a jump at either end.
+    if (flight && flown > 0) blend(pose, flightPose(poseB, flown), 1);
     // Wide, slow orbit behind the roles recap table.
     blend(pose, orbitPose(poseA, clock), smooth(state.overview));
     blend(pose, projectsPose(poseA), smooth(state.projects));
@@ -619,7 +679,9 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     pose.position.y = Math.max(pose.position.y, groundBelow + 5);
     clearLineOfSight(pose.position, pose.target);
 
-    const damping = reducedMotion || first ? 1 : 1 - Math.exp(-dt * 4.5);
+    // Tighter follow while airborne: the car moves fast, and a loose camera would trail it off-screen.
+    const follow = flight && flown > 0 && flown < 1 ? 11 : 4.5;
+    const damping = reducedMotion || first ? 1 : 1 - Math.exp(-dt * follow);
     camPos.lerp(pose.position, damping);
     camTarget.lerp(pose.target, damping);
     if (first) {
@@ -629,7 +691,18 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     }
     // The eased camera can cut corners between shots; never let it dip into a slope.
     camPos.y = Math.max(camPos.y, ground.elevation(camPos.x, camPos.z) + 5);
+    // In the air the camera aims exactly at the car (no smoothing lag on the aim), so it stays framed.
+    if (flight && flown > 0 && flown < 1) camTarget.copy(pose.target);
     camera.position.copy(camPos);
+    // Landing rumble: a quick, decaying shake on the rendered camera only (the eased
+    // camera state is untouched, so nothing drifts afterwards).
+    if (rumble > 0) {
+      rumble = Math.max(0, rumble - dt);
+      const amount = RUMBLE.strength * (rumble / RUMBLE.duration) ** 2;
+      camera.position.x += Math.sin(clock * 67) * amount;
+      camera.position.y += Math.sin(clock * 53 + 1.3) * amount * 0.6;
+      camera.position.z += Math.cos(clock * 71) * amount;
+    }
     camera.lookAt(camTarget);
     sky.position.copy(camPos);
     // Telephoto at the stops: compresses the background like a car photo shoot.
@@ -671,8 +744,10 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   }
 
   function project(point) {
+    // In front of the camera is decided in camera space: projected depth alone can
+    // mirror a point that is behind the camera onto the screen.
+    const inFront = tmp.copy(point).applyMatrix4(camera.matrixWorldInverse).z < -camera.near;
     tmp.copy(point).project(camera);
-    const inFront = tmp.z < 1;
     const onScreen = inFront && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
     return {
       x: (tmp.x * 0.5 + 0.5) * canvas.clientWidth,
@@ -731,6 +806,34 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   const nozzle = new THREE.Vector3();
   const puffDir = new THREE.Vector3();
   let puffClock = 0;
+  let lastFlown = 0;
+
+  const RUMBLE = { duration: 0.75, strength: 1.4 }; // seconds, metres of camera shake at impact
+  let rumble = 0;
+  let touchedDown = false;
+  const puffOrigin = new THREE.Vector3();
+  const puffOut = new THREE.Vector3();
+  /**
+   * The landing kicks up a low ring of snow that rolls outward and fades, plus a soft
+   * column straight up; the camera gets a brief rumble (skipped for reduced motion),
+   * and phones get a short buzz where vibration is supported.
+   */
+  function touchdown(reducedMotion) {
+    const ring = 18;
+    for (let i = 0; i < ring; i += 1) {
+      const angle = (i / ring) * Math.PI * 2;
+      puffOut.set(Math.cos(angle), 0.12, Math.sin(angle));
+      puffOrigin.copy(landPoint).addScaledVector(puffOut, 2.5 * CAR_SCALE).addScaledVector(up, 1.5);
+      thrusters.emit(puffOrigin, puffOut, { count: 2, speed: 32, spread: 0.3, size: 13, life: 2.4 });
+    }
+    thrusters.emit(puffOrigin.copy(landPoint).addScaledVector(up, 2), up, { count: 6, speed: 12, spread: 0.6, size: 16, life: 2.6 });
+    if (reducedMotion) return;
+    rumble = RUMBLE.duration;
+    // Browsers only allow vibration after the visitor has tapped the page (scrolling
+    // doesn't count), so check first rather than trigger a blocked-call console error.
+    const canBuzz = navigator.vibrate && navigator.userActivation?.hasBeenActive && window.matchMedia("(pointer: coarse)").matches;
+    if (canBuzz) navigator.vibrate([35, 25, 55]);
+  }
   function flyCar(f, dt) {
     // Seated poses at both ends, for smooth lift-off and touchdown.
     carPos.copy(flight.v0);
@@ -741,30 +844,37 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     route.tangentAt(stations[returnTo], 0.004, carDir);
     const landY = groundPose();
     landQuat.copy(seatQuat);
+    landPoint.set(flight.v3.x, landY, flight.v3.z);
 
     flight.getPoint(f, carPos);
     flight.getTangent(f, carDir);
-    // Nose follows the heading with a limited pitch (the arc goes near vertical at both ends).
-    const run = Math.max(0.2, Math.hypot(carDir.x, carDir.z));
-    const pitch = THREE.MathUtils.clamp(carDir.y / run, -0.85, 0.85);
-    forward.copy(flightHeading).addScaledVector(up, pitch).normalize();
+    // Nose follows the arc, pitch limited to +/-55 degrees so it never points straight up or down.
+    tmp2.copy(carDir).setY(0);
+    if (tmp2.lengthSq() < 1e-6) tmp2.copy(f < 0.5 ? launchHeading : landHeading);
+    tmp2.normalize();
+    const pitch = THREE.MathUtils.clamp(Math.atan2(carDir.y, Math.hypot(carDir.x, carDir.z)), -0.96, 0.96);
+    forward.copy(tmp2).multiplyScalar(Math.cos(pitch)).addScaledVector(up, Math.sin(pitch));
     flightLook.position.copy(carPos);
     flightLook.up.set(0, 1, 0);
     flightLook.lookAt(tmp.copy(carPos).add(forward));
     flightLook.rotateZ(Math.PI * 2 * smooth((f - 0.28) / 0.44)); // one full barrel roll
     flightQuat.copy(flightLook.quaternion);
-    const liftBlend = smooth(f / 0.08);
-    const landBlend = smooth((f - 0.9) / 0.1);
+    const liftBlend = smooth(f / 0.06);
+    const landBlend = smooth((f - 0.88) / 0.12);
     car.object.quaternion.copy(liftQuat).slerp(flightQuat, liftBlend);
     if (landBlend > 0) car.object.quaternion.slerp(landQuat, landBlend);
-    if (f < 0.08) carPos.y = THREE.MathUtils.lerp(liftY, carPos.y, liftBlend);
+    if (f < 0.06) carPos.y = THREE.MathUtils.lerp(liftY, carPos.y, liftBlend);
     if (landBlend > 0) carPos.y = THREE.MathUtils.lerp(carPos.y, landY, landBlend);
     car.object.position.copy(carPos);
     car.roll(dt * 18);
 
     // Thrusters: a big burst at lift-off, side jets through the roll, braking puffs at touchdown.
+    // Fire only while the car is actually moving along the arc: if the scroll pauses
+    // mid-flight, puffs must not pile up into a cloud around a hovering car.
+    const moving = Math.abs(f - lastFlown) > 1e-4;
+    lastFlown = f;
     puffClock += dt;
-    if (f > 0.002 && f < 0.985 && puffClock > 0.045) {
+    if (moving && f > 0.002 && f < 0.985 && puffClock > 0.045) {
       puffClock = 0;
       forward.set(0, 0, 1).applyQuaternion(car.object.quaternion);
       sideways.set(1, 0, 0).applyQuaternion(car.object.quaternion);
@@ -772,16 +882,16 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
       nozzle.copy(carPos).addScaledVector(forward, -half);
       puffDir.copy(forward).negate().addScaledVector(up, -0.35);
       const launch = f < 0.12;
-      thrusters.emit(nozzle, puffDir, { count: launch ? 8 : 3, speed: launch ? 90 : 55, size: launch ? 30 : 18 });
+      thrusters.emit(nozzle, puffDir, { count: launch ? 6 : 3, speed: launch ? 70 : 45, size: launch ? 11 : 7 });
       if (f > 0.25 && f < 0.75) {
         const jet = Math.sin(f * 40) > 0 ? 1 : -1; // alternate sides, like attitude jets
         nozzle.copy(carPos).addScaledVector(sideways, jet * 0.9 * CAR_SCALE);
         puffDir.copy(sideways).multiplyScalar(jet);
-        thrusters.emit(nozzle, puffDir, { count: 2, speed: 45, size: 15, life: 0.8 });
+        thrusters.emit(nozzle, puffDir, { count: 2, speed: 35, size: 6, life: 0.7 });
       }
       if (f > 0.86) {
         nozzle.copy(carPos).addScaledVector(up, -0.4 * CAR_SCALE);
-        thrusters.emit(nozzle, puffDir.set(0, -1, 0), { count: 4, speed: 50, size: 22 });
+        thrusters.emit(nozzle, puffDir.set(0, -1, 0), { count: 3, speed: 40, size: 8, life: 0.9 });
       }
     }
   }
@@ -824,7 +934,7 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
       }
       return { min: Math.round(min * 10) / 10, at };
     },
-    debug: () => ({ camera: camera.position.clone(), pose: pose.position.clone(), car: carPos.clone(), ground: ground.elevation(camera.position.x, camera.position.z), fov: camera.fov }),
+    debug: () => ({ rumble, eased: camPos.clone(), camera: camera.position.clone(), pose: pose.position.clone(), car: carPos.clone(), ground: ground.elevation(camera.position.x, camera.position.z), fov: camera.fov }),
     raycastPeak(clientX, clientY, radius = 60) {
       const p = project(projectsPeak);
       return p.visible && Math.hypot(p.x - clientX, p.y - clientY) < radius;

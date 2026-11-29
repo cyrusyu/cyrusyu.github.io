@@ -75,6 +75,18 @@ different `.glb`.
 - No WebGL2: the 3D scene is skipped and the full work history renders as a list.
 - Every role is also in a semantic `<ol>` for screen readers and search engines.
 
+## Security
+
+- This is a fully static site: it needs no API keys, tokens or server, and none are stored in the repo
+  (the full git history has been scanned for key formats and secret-like files).
+- `.gitignore` blocks `.env*`, key/certificate files and anything named `*secret*`/`*credentials*`, so they
+  can't be committed by accident. If a key is ever needed (for example in a GitHub Action), keep it in
+  GitHub repository secrets, never in the code.
+- All page content is inserted with `textContent` (no HTML injection from data files), external links
+  use `rel="noopener"`, and third-party libraries are pinned to exact versions.
+- The `?debug` URL flag only exposes local testing helpers (camera and scroll controls); there is no data,
+  account or secret behind it.
+
 ## Credits
 
 - **Miata model:** ["Mazda MX-5 MIATA (NA)"](https://sketchfab.com/3d-models/mazda-mx-5-miata-na-5975ffef4ffc4a53a6c626e5d16040fb)

@@ -391,6 +391,11 @@ async function boot() {
   gsap.ticker.remove(loaderTicker);
   loader.shown = 1;
   loader.tick();
+  // Split headings only once the web fonts are in, so letters are measured in the real
+  // font (they usually finish during the 3D load; capped so a slow font never blocks).
+  // (fonts.ready alone can resolve before the heading weights have even been requested.)
+  const headingFonts = Promise.all([document.fonts.load('800 1em "Inter Tight"'), document.fonts.load('600 1em "Inter Tight"')]).then(() => document.fonts.ready);
+  await Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
   revealPage();
   sectionReveals();
   lenis?.start();
