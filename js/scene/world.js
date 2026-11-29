@@ -175,7 +175,13 @@ function createSnow(count) {
  *   in a final chapter (the same company again, later), or -1 for no flight.
  * @param {(fraction: number, label: string) => void} [options.onProgress]
  */
-export async function createWorld({ canvas, quality, stopCount, returnTo = -1, onProgress = () => {} }) {
+export async function createWorld({ canvas, quality, stopCount, returnTo = -1, onProgress: report = () => {} }) {
+  // Load-phase timings (ms), exposed under ?debug for profiling.
+  const timings = [];
+  const onProgress = (fraction, label) => {
+    timings.push([label, Math.round(performance.now())]);
+    report(fraction, label);
+  };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -214,6 +220,8 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight(new THREE.Color("#cfe3ff"), new THREE.Color("#f2f5f9"), 0.55));
 
+  // Start the car download now so it overlaps the terrain and route work.
+  const carPromise = createCar();
   onProgress(0.1, "Reading the terrain");
   const map = await loadHeightmap("assets/terrain/terrain.png");
   const sampler = createSampler(map);
@@ -276,7 +284,7 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   projectsPeak.y = ground.elevation(projectsPeak.x, projectsPeak.z) + 6; // sit on the rendered facets
 
   onProgress(0.7, "Fuelling the Miata");
-  const car = await createCar();
+  const car = await carPromise;
   const carScale = CAR_SCALE;
   car.object.scale.setScalar(carScale);
   scene.add(car.object);
@@ -327,7 +335,7 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
   }
 
   // ---------- Camera direction ----------
-  const state = { hero: 0, trip: 0, focus: 0, summit: 0, projects: 0, contact: 0, pointer: { x: 0, y: 0 } };
+  const state = { hero: 0, trip: 0, focus: 0, summit: 0, overview: 0, projects: 0, contact: 0, pointer: { x: 0, y: 0 } };
   const pose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
   const camPos = new THREE.Vector3();
   const camTarget = new THREE.Vector3();
@@ -574,6 +582,8 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     blend(pose, summitPose(poseB, clock), smooth(state.summit));
     // Side-on tracking shot for the flight, easing back to the close-up for touchdown.
     if (flight && flown > 0) blend(pose, flightPose(poseB), smooth(flown / 0.12) * (1 - smooth((flown - 0.86) / 0.14)));
+    // Wide, slow orbit behind the roles recap table.
+    blend(pose, orbitPose(poseA, clock), smooth(state.overview));
     blend(pose, projectsPose(poseA), smooth(state.projects));
     blend(pose, contactPose(poseB, clock), smooth(state.contact));
 
@@ -742,13 +752,13 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     }
   }
 
-  /** Elevation profile of the route, sampled evenly by distance. */
-  function profile(samples = 200) {
-    return Array.from({ length: samples + 1 }, (_, i) => route.pointAt(i / samples).y);
-  }
 
   resize();
   renderer.shadowMap.needsUpdate = true;
+  // Compile every shader up front, so the first scroll never stalls on a compile.
+  onProgress(0.9, "Polishing the snow");
+  update(0);
+  await renderer.compileAsync(scene, camera);
   onProgress(1, "Ready");
 
   return {
@@ -762,13 +772,12 @@ export async function createWorld({ canvas, quality, stopCount, returnTo = -1, o
     resize,
     update,
     project,
-    profile,
     /** Where the car actually is (0..1), which trails the scroll target while driving. */
     shownTrip: () => trip,
     /** Return-flight progress the car shows (0 on the road, 1 landed). */
     shownFlight: () => flown,
     hasFlight: Boolean(flight),
-    internals: { scene, renderer, camera, sun },
+    internals: { scene, renderer, camera, sun, timings },
     debug: () => ({ camera: camera.position.clone(), pose: pose.position.clone(), car: carPos.clone(), ground: ground.elevation(camera.position.x, camera.position.z), fov: camera.fov }),
     raycastPeak(clientX, clientY, radius = 60) {
       const p = project(projectsPeak);

@@ -6,6 +6,9 @@ import { jobs } from "../data/jobs.js";
 import { formatMonth, isCurrent, monthIndex } from "./dates.js";
 import { renderProjects } from "./projects.js";
 import { initCursor, initMagnetic } from "./ui/cursor.js";
+import { createTimeline } from "./ui/timeline.js";
+import { renderRoles } from "./ui/roles.js";
+import { createSnapper } from "./ui/snap.js";
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -113,7 +116,7 @@ const loader = {
     if (label) $("[data-loader-label]").textContent = label;
   },
   tick() {
-    this.shown += (this.value - this.shown) * 0.12;
+    this.shown += (this.value - this.shown) * 0.3;
     const percent = Math.round(this.shown * 100);
     $("[data-loader-count]").textContent = String(percent);
     $("[data-loader-bar]").style.transform = `scaleX(${this.shown})`;
@@ -122,10 +125,11 @@ const loader = {
 
 function revealPage() {
   const tl = gsap.timeline();
-  tl.to("[data-loader]", { clipPath: "inset(0 0 100% 0)", duration: 1.1, ease: "expo.inOut" });
+  tl.to("[data-loader]", { clipPath: "inset(0 0 100% 0)", duration: 0.85, ease: "expo.inOut" });
   tl.add(() => document.body.classList.remove("is-loading"), "-=0.4");
   const split = unclip(SplitText.create(".hero__title", { type: "chars", mask: "chars" }));
-  tl.from(split.chars, { yPercent: 110, duration: 1.1, stagger: 0.04, ease: "expo.out" }, "-=0.55");
+  // Revert the split afterwards: the per-letter masks are only needed while animating.
+  tl.from(split.chars, { yPercent: 110, duration: 1, stagger: 0.035, ease: "expo.out", onComplete: () => split.revert() }, "-=0.5");
   tl.from(".hero [data-reveal], .hero__now, .hero__scroll", { y: 24, autoAlpha: 0, duration: 0.9, stagger: 0.08, ease: "power3.out" }, "-=0.8");
   tl.from(".header", { y: -20, autoAlpha: 0, duration: 0.8, ease: "power3.out" }, "<");
   return tl;
@@ -139,7 +143,8 @@ function sectionReveals() {
       duration: 1,
       stagger: 0.025,
       ease: "expo.out",
-      scrollTrigger: { trigger: heading, start: "top 85%" },
+      scrollTrigger: { trigger: heading, start: "top 85%", once: true },
+      onComplete: () => split.revert(),
     });
   }
   gsap.from(".projects__panel", {
@@ -163,34 +168,15 @@ function sectionReveals() {
 
 // ---------- Experience progress & card ----------
 
-function buildProfile(world) {
-  const svg = $("[data-profile]");
-  const values = world.profile(240);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const w = 1000;
-  const h = 100;
-  const y = (v) => h - 6 - ((v - min) / (max - min)) * (h - 16);
-  const line = values.map((v, i) => `${i ? "L" : "M"}${((i / (values.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  svg.innerHTML = `
-    <defs><clipPath id="profile-done"><rect data-profile-clip x="0" y="0" width="0" height="${h}"/></clipPath></defs>
-    <path class="profile__area" d="${line} L${w},${h} L0,${h} Z"/>
-    <path class="profile__area profile__area--done" d="${line} L${w},${h} L0,${h} Z" clip-path="url(#profile-done)"/>
-    <path class="profile__line" d="${line}"/>
-    ${world.stations.map((t) => `<line class="profile__tick" x1="${t * w}" x2="${t * w}" y1="${h}" y2="${h - 10}"/>`).join("")}`;
-  const clip = $("[data-profile-clip]");
-  const dot = $("[data-profile-dot]");
-  return (trip) => {
-    const at = trip * (values.length - 1);
-    const i = Math.min(values.length - 2, Math.floor(at));
-    const height = values[i] + (values[i + 1] - values[i]) * (at - i);
-    clip.setAttribute("width", String(trip * w));
-    dot.style.left = `${trip * 100}%`;
-    dot.style.top = `${(y(height) / h) * 100}%`;
-  };
+/** Clickable timeline: one dot per role, in chapter order (the return flight is the last). */
+function buildTimeline(onSelect) {
+  const items = climb.map((job) => ({
+    label: job.company,
+    sub: job.title,
+    year: `'${job.start.slice(2, 4)}`,
+  }));
+  return createTimeline($("[data-timeline]"), items, { onSelect });
 }
-
 function createCard() {
   const card = $("[data-stop-card]");
   const fields = Object.fromEntries([...card.querySelectorAll("[data-card]")].map((el) => [el.dataset.card, el]));
@@ -199,12 +185,15 @@ function createCard() {
     if (index === shown) return;
     shown = index;
     if (index < 0) {
-      gsap.to(card, { autoAlpha: 0, y: 20, filter: "blur(8px)", duration: 0.4, ease: "power2.out" });
+      gsap.killTweensOf(card);
+      gsap.to(card, { autoAlpha: 0, y: 20, duration: 0.3, ease: "power2.out" });
       return;
     }
     const job = climb[index];
+    // Kill any in-flight swap first, so quick changes never stack up and flicker.
+    gsap.killTweensOf(card);
     gsap.timeline()
-      .to(card, { autoAlpha: 0, y: -12, filter: "blur(8px)", duration: 0.22, ease: "power2.in" })
+      .to(card, { autoAlpha: 0, y: -12, duration: 0.18, ease: "power2.in" })
       .add(() => {
         fields.index.textContent = `${String(index + 1).padStart(2, "0")} / ${String(climb.length).padStart(2, "0")}`;
         fields.badge.hidden = !isCurrent(job);
@@ -215,7 +204,7 @@ function createCard() {
         fields.meta.hidden = !fields.meta.textContent;
         fields.dates.textContent = dateText(job);
       })
-      .fromTo(card, { y: 24 }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.6, ease: "expo.out" });
+      .fromTo(card, { y: 24 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "expo.out" });
   };
 }
 
@@ -249,8 +238,8 @@ function createPins(world, scrollToStop) {
     if (show) element.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
   }
 
-  return ({ hero, pinActive: active, focus, projects, contact }) => {
-    const inTrip = Math.min(1, hero * 1.4) * (1 - projects) * (1 - contact);
+  return ({ hero, pinActive: active, focus, roles, projects, contact }) => {
+    const inTrip = Math.min(1, hero * 1.4) * (1 - roles) * (1 - projects) * (1 - contact);
     stopPins.forEach(({ pin, point }, i) => {
       pin.classList.toggle("is-active", i === active);
       pin.classList.toggle("is-passed", i < active);
@@ -271,6 +260,7 @@ function readScroll(world, sections) {
   const heroBox = sections.hero.getBoundingClientRect();
   const expBox = sections.experience.getBoundingClientRect();
   const projBox = sections.projects.getBoundingClientRect();
+  const rolesBox = sections.roles.getBoundingClientRect();
   const contactBox = sections.contact.getBoundingClientRect();
 
   const hero = Math.min(1, Math.max(0, -heroBox.top / (heroBox.height * 0.85)));
@@ -292,6 +282,7 @@ function readScroll(world, sections) {
     trip: units >= n ? 1 : from + (to - from) * ease(drive),
     flight,
     atSummit: units >= n - 0.15 && flight === 0,
+    roles: Math.min(1, Math.max(0, (vh - rolesBox.top) / vh)),
     projects: Math.min(1, Math.max(0, (vh - projBox.top) / vh)),
     contact: Math.min(1, Math.max(0, (vh - contactBox.top) / vh)),
     stageVisible: expBox.top < vh * 0.5 && expBox.bottom > vh * 0.5,
@@ -308,14 +299,14 @@ function followCar(world, shown) {
   if (flown > 0) {
     // In the air: no card; once landed, the earlier stop shows the latest role.
     const landed = flown >= 0.999;
-    return { focus: 1, active: landed ? climb.length - 1 : -1, pinActive: landed ? returnTo : -1 };
+    return { focus: 1, active: landed ? climb.length - 1 : -1, pinActive: landed ? returnTo : -1, progress: stations.length - 1 + flown };
   }
   let k = stations.findIndex((t) => shown <= t + 1e-4);
   if (k === -1) k = stations.length - 1;
   const from = k === 0 ? 0 : stations[k - 1];
   const f = Math.min(1, Math.max(0, (shown - from) / (stations[k] - from || 1)));
   const arrived = Math.abs(shown - stations[k]) < 0.0012;
-  return { focus: 1 - 0.92 * Math.sin(Math.PI * f), active: arrived ? k : -1, pinActive: arrived ? k : -1 };
+  return { focus: 1 - 0.92 * Math.sin(Math.PI * f), active: arrived ? k : -1, pinActive: arrived ? k : -1, progress: Math.max(0, k - 1 + f) };
 }
 // ---------- Boot ----------
 
@@ -331,7 +322,7 @@ async function boot() {
   initCursor();
   initMagnetic();
 
-  const lenis = reducedMotion ? null : new Lenis({ lerp: 0.085, wheelMultiplier: 0.9 });
+  const lenis = reducedMotion ? null : new Lenis({ lerp: 0.12, wheelMultiplier: 1, touchMultiplier: 1 });
   if (lenis) {
     lenis.on("scroll", ScrollTrigger.update);
     gsap.ticker.add((time) => lenis.raf(time * 1000));
@@ -353,7 +344,7 @@ async function boot() {
       returnTo,
       quality: isSmall
         ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900 }
-        : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 2), snow: 2200 },
+        : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 1600 },
       onProgress: (fraction, label) => loader.set(fraction * 0.95, label),
     });
   } catch (error) {
@@ -362,7 +353,7 @@ async function boot() {
   }
 
   loader.set(1, "Ready");
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  await new Promise((resolve) => setTimeout(resolve, 120));
   gsap.ticker.remove(loaderTicker);
   loader.shown = 1;
   loader.tick();
@@ -380,20 +371,40 @@ async function boot() {
     projects: $("#projects"),
     contact: $("#contact"),
   };
+  sections.roles = $("#roles");
   sections.experience.style.setProperty("--chapters", String(CHAPTERS));
 
   const showCard = createCard();
-  const updateProfile = buildProfile(world);
-  const scrollToStop = (index) => {
-    const box = sections.experience.getBoundingClientRect();
+  renderRoles($("[data-roles]"), [...climb].reverse(), { setLogo, dateText, isCurrent });
+
+  // ---------- Scroll rest points & snapping ----------
+  const pageY = (el) => el.getBoundingClientRect().top + window.scrollY;
+  /** scrollY where chapter i (a role, or the return flight) is parked and readable. */
+  const chapterPoint = (i) => {
     const total = sections.experience.offsetHeight - window.innerHeight;
-    const target = window.scrollY + box.top + ((index + 0.75) / CHAPTERS) * total;
-    // Lenis only drives wheel scrolling; touch devices scroll natively.
-    if (lenis && !coarsePointer) lenis.scrollTo(target, { duration: 1.6 });
-    else window.scrollTo({ top: target, behavior: reducedMotion ? "auto" : "smooth" });
+    const flightChapter = flightChapters && i === climb.length - 1;
+    const units = flightChapter ? roadStops + FLIGHT_SHARE + 0.15 : i + DRIVE_SHARE + (1 - DRIVE_SHARE) / 2;
+    return pageY(sections.experience) + (units / CHAPTERS) * total;
   };
-  const placePins = createPins(world, scrollToStop);
-  const navLinks = [...document.querySelectorAll("[data-nav]")];
+  /** Centre a panel in the viewport, or, if it is taller, align its top just under the header. */
+  const headerClearance = () => $(".header").offsetHeight + 12;
+  const centred = (el) => pageY(el) - Math.max(headerClearance(), (window.innerHeight - el.offsetHeight) / 2);
+  const getPoints = () => [
+    0,
+    ...climb.map((_, i) => chapterPoint(i)),
+    centred($("[data-roles]")) - 40,
+    centred($(".projects__panel")),
+    document.documentElement.scrollHeight - window.innerHeight,
+  ];
+  // Touch devices scroll natively; Lenis only smooths wheel and trackpad input.
+  const snapper = createSnapper({
+    lenis: coarsePointer ? null : lenis,
+    getPoints,
+    isEnabled: () => !document.querySelector("dialog[open]"),
+  });
+  const goToChapter = (i) => snapper.snapTo(chapterPoint(i));
+  const timeline = buildTimeline(goToChapter);
+  const placePins = createPins(world, goToChapter);  const navLinks = [...document.querySelectorAll("[data-nav]")];
 
   window.addEventListener("resize", () => world.resize());
   window.addEventListener("pointermove", (event) => {
@@ -417,10 +428,19 @@ async function boot() {
     s.focus = follow.focus;
     const summit = s.atSummit && world.shownTrip() > 0.999 && world.shownFlight() === 0 ? 1 : 0;
     summitBlend += (summit - summitBlend) * Math.min(1, dt * 1.5);
-    Object.assign(world.state, { hero: s.hero, trip: s.trip, flight: s.flight ?? 0, focus: s.focus, summit: summitBlend, projects: s.projects, contact: s.contact });
+    Object.assign(world.state, {
+      hero: s.hero,
+      trip: s.trip,
+      flight: s.flight ?? 0,
+      focus: s.focus,
+      summit: summitBlend,
+      overview: (s.roles ?? 0) * (1 - s.projects),
+      projects: s.projects,
+      contact: s.contact,
+    });
     // The car uses real elapsed time, so a slow frame rate never slows the drive itself.
     world.update(dt, { reducedMotion, driveDt: Math.min(0.25, elapsed), instant: Boolean(window.__instantDrive) });
-    updateProfile(world.shownTrip());
+    timeline.update(follow.progress, s.active);
     showCard(s.stageVisible ? s.active : -1);
     placePins(s);
     document.body.classList.toggle("in-trip", s.stageVisible);

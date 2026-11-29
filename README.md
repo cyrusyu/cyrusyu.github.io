@@ -31,6 +31,10 @@ js/scene/route.js      A* route planner (grade-penalised, so it finds switchback
 js/scene/car.js        Loads the Miata .glb (falls back to miata-standin.js)
 js/projects.js         Collapsible project cards, galleries, photo viewer
 js/ui/cursor.js        Custom cursor and magnetic buttons
+js/ui/timeline.js      Clickable job timeline (one dot per role)
+js/ui/roles.js         Compact "Every stop" table of all roles
+js/ui/snap.js          Gentle scroll snapping to each job and section (wheel, trackpad, keys)
+js/scene/thrusters.js  Cold-gas thruster puffs for the return flight
 data/jobs.js           Work history (edit this to add a job)
 data/projects.js       Projects (edit this to add a project)
 assets/terrain/        terrain.png, a Terrarium-encoded heightmap (~23 m per px)
