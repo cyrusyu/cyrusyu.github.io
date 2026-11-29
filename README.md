@@ -3,34 +3,44 @@
 Personal site for Cyrus Yu, Mechanical Engineering at the University of Waterloo.
 Live at **https://cyrusyu.github.io**.
 
-Work history is drawn as a mountain road. As you scroll, a white 1990 NA Miata
-drives up a switchback road, past one stop per job, with the latest role at the
-summit. A Strava-style HUD and elevation profile track the climb. Projects get
-their own mountain, with collapsible cards and photo galleries.
+A 3D, scroll-driven drive up a snowy low-poly mountain. A white 1990 NA Miata climbs a
+route planned across the terrain, one switchback per role, while a Strava-style orange
+line traces the climb and an elevation profile tracks progress. The next peak over is
+the Projects mountain.
 
 ## Stack
 
-Plain HTML, CSS and JavaScript modules. There's no framework, build step or dependencies.
-GitHub Pages serves the repository as-is.
+Static site, no build step. GitHub Pages serves the repo as-is.
+
+- [Three.js](https://threejs.org) r170: terrain, sky, lighting, the car and the route line
+- [GSAP](https://gsap.com) 3.13 (ScrollTrigger, SplitText): text reveals and UI transitions
+- [Lenis](https://lenis.darkroom.engineering): smooth scrolling
+
+Libraries load from jsDelivr at pinned versions through the import map in `index.html`.
 
 ```
-index.html          Page markup
-css/styles.css      All styles (light and dark themes via CSS custom properties)
-js/main.js          Entry point: wires up sections, theme toggle, nav highlighting
-js/trail.js         Reusable mountain + car + scroll-synced route renderer
-js/experience.js    Builds job cards from data and mounts the trail
-js/projects.js      Collapsible project cards, galleries and photo viewer
-js/dates.js         Month parsing and formatting helpers
-js/theme.js         Light/dark toggle
-data/jobs.js        Work history (edit this to add a job)
-data/projects.js    Projects (edit this to add a project)
-assets/logos/       Single-colour company marks (SVG, drawn with currentColor)
-assets/img/         Illustrations (the Miata)
+index.html             Markup, import map
+css/styles.css         Layout, frosted-glass UI, loader, fallback styles
+css/cursor.css         Custom cursor
+js/app.js              Entry: loader, scroll -> camera state, stop cards, map pins
+js/scene/world.js      Renderer, sky, sun and shadows, snow, route line, car, camera direction
+js/scene/terrain.js    Heightmap decoding, faceted low-poly terrain, exact surface sampler
+js/scene/ranges.js     Distant low-poly mountain ranges on the horizon
+js/scene/clouds.js     Drifting cloud billboards
+js/scene/route.js      A* route planner (grade-penalised, so it finds switchbacks)
+js/scene/car.js        Loads the Miata .glb (falls back to miata-standin.js)
+js/projects.js         Collapsible project cards, galleries, photo viewer
+js/ui/cursor.js        Custom cursor and magnetic buttons
+data/jobs.js           Work history (edit this to add a job)
+data/projects.js       Projects (edit this to add a project)
+assets/terrain/        terrain.png, a Terrarium-encoded heightmap (~23 m per px)
+assets/models/         miata.glb
+assets/logos/          Square logo tiles (PNG); single-colour SVG marks are also supported
 ```
 
 ## Run locally
 
-ES modules need to be served over HTTP, not opened as a file. Any static server works:
+ES modules and the heightmap need to be served over HTTP:
 
 ```sh
 python -m http.server 8000
@@ -38,35 +48,36 @@ python -m http.server 8000
 npx serve .
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000. Add `?debug` to expose `window.__world` and `window.__lenis`.
+Setting `window.__freeze = { hero: 1, trip: 0.5 }` holds a scroll state for tuning camera shots.
 
-## Adding a job
+## Editing content
 
-Add an entry to `data/jobs.js`. Order doesn't matter, because the trail sorts by start date.
+**Jobs:** add an entry to `data/jobs.js`. Order doesn't matter; the climb sorts by start date and
+places stops evenly along the route, with the latest role at the summit.
 
-```js
-{
-  id: "company-role",
-  company: "Company",
-  title: "Role Title",
-  tag: "Intern",              // optional, shown smaller under the title
-  team: "Team or focus",      // optional
-  start: "2027-05",
-  end: "2027-08",             // optional, omit for a single month
-  logo: "assets/logos/company.svg",
-}
-```
+**Projects:** add entries to `data/projects.js` (schema and example at the top of the file) and put
+photos under `assets/projects/<id>/`. The section switches from "coming soon" automatically.
 
-Logos are used as CSS masks, so any single-colour SVG works and takes the theme's colour automatically.
+**Car:** `js/scene/car.js` exports `MODEL` (paint colour, wheel node names, orientation) to adapt a
+different `.glb`.
 
-## Adding a project
+## Accessibility & fallbacks
 
-Add an entry to `data/projects.js` and put its photos under `assets/projects/<id>/`.
-The Projects section switches from its "coming soon" state as soon as the list isn't empty.
-Each project becomes a collapsible card with a gallery that holds any number of photos.
-Link directly to one with `#project-<id>`. The full schema is documented at the top of `data/projects.js`.
+- `prefers-reduced-motion`: no smooth scrolling, snow or camera easing.
+- No WebGL2: the 3D scene is skipped and the full work history renders as a list.
+- Every role is also in a semantic `<ol>` for screen readers and search engines.
+
+## Credits
+
+- **Miata model:** ["Mazda MX-5 MIATA (NA)"](https://sketchfab.com/3d-models/mazda-mx-5-miata-na-5975ffef4ffc4a53a6c626e5d16040fb)
+  by themodel_finder, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Paint recoloured.
+- **Terrain:** derived from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), see the
+  [data attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+
+These credits also live in a comment at the end of `index.html`.
 
 ## License
 
-Code is MIT licensed (see [LICENSE](LICENSE)). Text, photos and the Miata illustration are © Cyrus Yu.
-Company names and marks belong to their respective owners and appear only to identify past employers.
+Code is MIT licensed (see [LICENSE](LICENSE)). The Miata model keeps its CC BY 4.0 license.
+Company names and marks belong to their respective owners and only identify past employers.

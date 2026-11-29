@@ -1,0 +1,610 @@
+import * as THREE from "three";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { createSampler, createSnowfield, createTerrain, loadHeightmap } from "./terrain.js";
+import { createRanges } from "./ranges.js";
+import { planRoute } from "./route.js";
+import { createCar } from "./car.js";
+import { createClouds } from "./clouds.js";
+
+// Degrees. Azimuth is three.js spherical theta (+z is south here), so 330 = south-southwest.
+const SUN = { elevation: 26, azimuth: 330 };
+// The car is drawn larger than life so it reads from a drone-height camera, like a map marker.
+const CAR_SCALE = 3;
+// Stop shots: low, downhill and on a long lens, so the car sits against the mountain and sky.
+const CLOSE = { distance: 105, height: 7, lookAbove: 11 };
+const ROUTE_LIFT = 1.8; // metres above ground, so the line never sinks into the snow
+const ORANGE = new THREE.Color("#ff5a1f");
+
+const up = new THREE.Vector3(0, 1, 0);
+const tmp = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
+
+function smooth(t) {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+}
+
+function radialTexture(stops, size = 128) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d");
+  const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [offset, colour] of stops) gradient.addColorStop(offset, colour);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** Clear alpine sky: deep blue zenith, pale horizon, warm sun glow. Colours are sRGB. */
+const SKY = { zenith: "#2f6fc0", mid: "#6ea6e0", horizon: "#cfe2f4", sun: "#fff3d6" };
+
+function createSky(sunDirection) {
+  const toVec = (hex) => {
+    const c = new THREE.Color(hex);
+    return new THREE.Vector3(c.r, c.g, c.b);
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      zenith: { value: toVec(SKY.zenith) },
+      mid: { value: toVec(SKY.mid) },
+      horizon: { value: toVec(SKY.horizon) },
+      sunColour: { value: toVec(SKY.sun) },
+      sunDirection: { value: sunDirection.clone() },
+    },
+    vertexShader: `
+      varying vec3 vDirection;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vDirection = normalize(world.xyz - cameraPosition);
+        gl_Position = projectionMatrix * viewMatrix * world;
+        gl_Position.z = gl_Position.w * 0.999; // always behind everything
+      }`,
+    fragmentShader: `
+      uniform vec3 zenith, mid, horizon, sunColour, sunDirection;
+      varying vec3 vDirection;
+      void main() {
+        vec3 d = normalize(vDirection);
+        float h = d.y;
+        vec3 colour = mix(horizon, mid, smoothstep(0.0, 0.18, h));
+        colour = mix(colour, zenith, smoothstep(0.18, 0.75, h));
+        colour = mix(colour, horizon, smoothstep(0.0, -0.08, h)); // below the horizon: haze
+        float sun = max(dot(d, normalize(sunDirection)), 0.0);
+        colour += sunColour * (pow(sun, 900.0) * 1.2 + pow(sun, 24.0) * 0.18 + pow(sun, 4.0) * 0.06);
+        gl_FragColor = vec4(colour, 1.0);
+      }`,
+    side: THREE.BackSide,
+    depthTest: false,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(50000, 32, 16), material);
+  mesh.renderOrder = -1;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Second-highest standalone peak: the "Projects" mountain. */
+function findNeighbourPeak(sampler, summit) {
+  const { width } = sampler.map;
+  const half = (width - 1) / 2;
+  let best = null;
+  for (let y = 12; y < width - 12; y += 3) {
+    for (let x = 12; x < width - 12; x += 3) {
+      if (Math.hypot(x - half, y - half) / half > 0.62) continue;
+      if (Math.hypot(x - summit.px, y - summit.py) < 110) continue;
+      const h = sampler.atPixel(x, y);
+      if (best && h <= best.h) continue;
+      let isPeak = true;
+      for (let dy = -12; dy <= 12 && isPeak; dy += 3) {
+        for (let dx = -12; dx <= 12; dx += 3) {
+          if ((dx || dy) && sampler.atPixel(x + dx, y + dy) > h) {
+            isPeak = false;
+            break;
+          }
+        }
+      }
+      if (isPeak) best = { x, y, h };
+    }
+  }
+  const world = sampler.toWorld(best.x, best.y);
+  return new THREE.Vector3(world.x, best.h, world.z);
+}
+
+function createSnow(count) {
+  const box = 700;
+  const positions = new Float32Array(count * 3);
+  const speeds = new Float32Array(count);
+  for (let i = 0; i < count; i += 1) {
+    positions[i * 3] = (Math.random() - 0.5) * box;
+    positions[i * 3 + 1] = (Math.random() - 0.5) * box;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * box;
+    speeds[i] = 4 + Math.random() * 6;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({
+    size: 1.6,
+    map: radialTexture([[0, "rgba(255,255,255,1)"], [0.4, "rgba(255,255,255,0.8)"], [1, "rgba(255,255,255,0)"]], 64),
+    transparent: true,
+    depthWrite: false,
+    sizeAttenuation: true,
+    fog: false,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  let elapsed = 0;
+  return {
+    object: points,
+    update(dt, camera, strength) {
+      elapsed += dt;
+      material.opacity = strength;
+      points.visible = strength > 0.01;
+      if (!points.visible) return;
+      const attr = geometry.attributes.position;
+      const half = box / 2;
+      for (let i = 0; i < count; i += 1) {
+        let x = attr.array[i * 3] + Math.sin(elapsed * 0.6 + i) * 1.2 * dt;
+        let y = attr.array[i * 3 + 1] - speeds[i] * dt;
+        let z = attr.array[i * 3 + 2] + 2.5 * dt;
+        // Wrap flakes into a box that travels with the camera.
+        x = ((x - camera.position.x + half) % box + box) % box - half + camera.position.x;
+        y = ((y - camera.position.y + half) % box + box) % box - half + camera.position.y;
+        z = ((z - camera.position.z + half) % box + box) % box - half + camera.position.z;
+        attr.array[i * 3] = x;
+        attr.array[i * 3 + 1] = y;
+        attr.array[i * 3 + 2] = z;
+      }
+      attr.needsUpdate = true;
+    },
+  };
+}
+
+/**
+ * Builds the whole 3D world.
+ * @param {Object} options
+ * @param {HTMLCanvasElement} options.canvas
+ * @param {{ segments: number, shadowSize: number, pixelRatio: number, snow: number }} options.quality
+ * @param {number} options.stopCount
+ * @param {(fraction: number, label: string) => void} [options.onProgress]
+ */
+export async function createWorld({ canvas, quality, stopCount, onProgress = () => {} }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(quality.pixelRatio);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.62;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 1, 250000);
+
+  // Sky and sun
+  const sunDirection = new THREE.Vector3().setFromSphericalCoords(
+    1,
+    THREE.MathUtils.degToRad(90 - SUN.elevation),
+    THREE.MathUtils.degToRad(SUN.azimuth),
+  );
+  const sky = createSky(sunDirection);
+  scene.add(sky);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const skyScene = new THREE.Scene();
+  skyScene.add(createSky(sunDirection));
+  scene.environment = pmrem.fromScene(skyScene).texture;
+  scene.environmentIntensity = 0.28;
+
+  // Fog fades distant terrain into the horizon colour, so land and sky meet cleanly.
+  scene.fog = new THREE.FogExp2(new THREE.Color(SKY.horizon).convertSRGBToLinear(), 0.000032);
+
+  const sun = new THREE.DirectionalLight(new THREE.Color("#fff1dc"), 4.6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+  Object.assign(sun.shadow.camera, { left: -6400, right: 6400, top: 6400, bottom: -6400, near: 100, far: 40000 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 6;
+  scene.add(sun, sun.target);
+  scene.add(new THREE.HemisphereLight(new THREE.Color("#cfe3ff"), new THREE.Color("#f2f5f9"), 0.55));
+
+  onProgress(0.1, "Reading the terrain");
+  const map = await loadHeightmap("assets/terrain/terrain.png");
+  const sampler = createSampler(map);
+  const summitPixel = sampler.summit();
+  const summitWorld = sampler.toWorld(summitPixel.px, summitPixel.py);
+  const summit = new THREE.Vector3(summitWorld.x, summitPixel.elevation, summitWorld.z);
+
+  sun.position.copy(sunDirection).multiplyScalar(20000).add(summit);
+  sun.target.position.copy(summit).setY(1500);
+
+  onProgress(0.3, "Raising the mountain");
+  const terrain = createTerrain(sampler, quality.segments);
+  const ground = terrain.surface;
+  scene.add(terrain.mesh, createSnowfield(), createRanges({ centre: summit, sunDirection }));
+
+  onProgress(0.5, "Plotting the route");
+  const route = planRoute(sampler, { surface: ground });
+  const linePositions = [];
+  for (const p of route.points) linePositions.push(p.x, p.y + ROUTE_LIFT, p.z);
+  const segmentCount = route.points.length - 1;
+
+  let ghostGeometry = new LineGeometry().setPositions(linePositions);
+  let ghostFrom = 0;
+  const ghostMaterial = new LineMaterial({
+    color: 0xffffff,
+    linewidth: 2,
+    transparent: true,
+    opacity: 0.75,
+    dashed: true,
+    dashSize: 40,
+    gapSize: 30,
+    worldUnits: false,
+  });
+  const ghost = new Line2(ghostGeometry, ghostMaterial);
+  ghost.computeLineDistances();
+  ghost.renderOrder = 2;
+
+  const routeGeometry = new LineGeometry().setPositions(linePositions);
+  const routeMaterial = new LineMaterial({ color: ORANGE, linewidth: 5, worldUnits: false });
+  const routeLine = new Line2(routeGeometry, routeMaterial);
+  routeLine.renderOrder = 3;
+  routeGeometry.instanceCount = 0;
+  scene.add(ghost, routeLine);
+
+  const glow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: radialTexture([[0, "rgba(255,255,255,1)"], [0.18, "rgba(255,120,60,1)"], [0.45, "rgba(255,90,31,0.35)"], [1, "rgba(255,90,31,0)"]]),
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      sizeAttenuation: false,
+    }),
+  );
+  glow.renderOrder = 5;
+  scene.add(glow);
+
+  const stations = Array.from({ length: stopCount }, (_, i) => (stopCount === 1 ? 1 : 0.05 + (0.95 * i) / (stopCount - 1)));
+  const stationPoints = stations.map((t) => route.pointAt(t).clone().add(new THREE.Vector3(0, ROUTE_LIFT, 0)));
+  const projectsPeak = findNeighbourPeak(sampler, summitPixel);
+
+  onProgress(0.7, "Fuelling the Miata");
+  const car = await createCar();
+  const carScale = CAR_SCALE;
+  car.object.scale.setScalar(carScale);
+  scene.add(car.object);
+
+  const snow = createSnow(quality.snow);
+  scene.add(snow.object);
+
+  const clouds = createClouds({ centre: summit });
+  scene.add(clouds.object);
+
+  // ---------- Camera direction ----------
+  const state = { hero: 0, trip: 0, focus: 0, summit: 0, projects: 0, contact: 0, pointer: { x: 0, y: 0 } };
+  const pose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+  const camPos = new THREE.Vector3();
+  const camTarget = new THREE.Vector3();
+  let first = true;
+  let clock = 0;
+  let lastTrip = 0;
+  let trip = 0; // what the car shows; eases toward state.trip so it always drives, never jumps
+  const carPos = new THREE.Vector3();
+  const carDir = new THREE.Vector3();
+  const side = new THREE.Vector3();
+
+  function orbitPose(out, time) {
+    const angle = 2.45 + time * 0.012 + state.pointer.x * 0.06;
+    // Low and level: the peak stands against open sky.
+    out.position.set(summit.x + Math.sin(angle) * 6800, summit.y + 250 + state.pointer.y * 120, summit.z + Math.cos(angle) * 9200);
+    out.target.copy(summit).setY(summit.y - 650);
+    return out;
+  }
+
+  /**
+   * Drone-style follow cam. It always sits on the valley side of the car
+   * (away from the summit) so the mountain never gets between camera and car.
+   */
+  const outward = new THREE.Vector3();
+  const sunFlat = new THREE.Vector3(sunDirection.x, 0, sunDirection.z).normalize();
+  function chasePose(out, closeness) {
+    const shot = shotAt(trip);
+    const distance = THREE.MathUtils.lerp(900, shot.distance, closeness);
+    const height = THREE.MathUtils.lerp(460, CLOSE.height * (shot.distance / CLOSE.distance), closeness);
+    tmp.copy(carDir).setY(0).normalize();
+    outward.set(carPos.x - summit.x, 0, carPos.z - summit.z).normalize();
+    // Wide: mostly outward, partly behind, a three-quarter view of the climb ahead.
+    // Leaning toward the sun keeps the slopes in view front-lit and bright.
+    side.copy(outward).multiplyScalar(0.7).addScaledVector(tmp, -0.55).addScaledVector(sunFlat, 0.6).normalize();
+    // Close: the angle picked for this stretch (downhill, peak behind the car).
+    tmp2.set(Math.cos(shot.angle), 0, Math.sin(shot.angle));
+    side.lerp(tmp2, closeness).normalize();
+    out.position.copy(carPos).addScaledVector(side, distance).addScaledVector(up, height);
+    out.target.copy(carPos)
+      .addScaledVector(tmp, THREE.MathUtils.lerp(180, 2, closeness))
+      .addScaledVector(up, THREE.MathUtils.lerp(40, CLOSE.lookAbove, closeness));
+    return out;
+  }
+
+  /**
+   * For each stop, picks the camera bearing for the close-up: level with the car
+   * (never above it), a clear view, sun behind the camera, summit behind the car if possible.
+   */
+  const shots = stationPoints.map((point) => {
+    let best = { angle: 0, distance: CLOSE.distance };
+    let bestScore = -Infinity;
+    const toSummit = new THREE.Vector3(summit.x - point.x, 0, summit.z - point.z).normalize();
+    // On sheer faces nothing nearby is level, so allow stepping back further.
+    for (const reach of [1, 1.7, 2.6]) for (let i = 0; i < 64; i += 1) {
+      const a = (i / 64) * Math.PI * 2;
+      const distance = CLOSE.distance * reach;
+      const dx = Math.cos(a);
+      const dz = Math.sin(a);
+      const camX = point.x + dx * distance;
+      const camZ = point.z + dz * distance;
+      const camY = point.y + CLOSE.height;
+      const ground = sampler.elevation(camX, camZ);
+      let blocked = 0;
+      for (let s = 1; s < 8; s += 1) {
+        const f = s / 8;
+        const lineY = camY + (point.y + 3 - camY) * f;
+        blocked = Math.max(blocked, sampler.elevation(camX + (point.x - camX) * f, camZ + (point.z - camZ) * f) + 4 - lineY);
+      }
+      const align = -(dx * toSummit.x + dz * toSummit.z); // camera looks toward the summit
+      const sunlit = dx * sunDirection.x + dz * sunDirection.z; // camera on the sunny side
+      const drop = point.y - ground; // how far downhill the camera stands
+      // Side-on along the contour: level with the car, so the horizon and sky stay in frame.
+      // Uphill spots are worst: the camera ends up looking down onto the roof.
+      const score = align * 0.3 + sunlit * 0.8 - Math.abs(drop) * 0.06 - Math.max(0, -drop) * 0.12
+        - Math.max(0, blocked) * 0.12 - Math.max(0, ground + 4 - camY) * 0.2 - (reach - 1) * 0.35;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { angle: a, distance };
+      }
+    }
+    return best;
+  });
+
+  const shotNow = { angle: 0, distance: CLOSE.distance };
+  function shotAt(trip) {
+    let a = shots[0];
+    let b = shots[0];
+    let f = 0;
+    if (trip >= stations[stations.length - 1]) a = b = shots[shots.length - 1];
+    else if (trip > stations[0]) {
+      for (let i = 0; i < stations.length - 1; i += 1) {
+        if (trip <= stations[i + 1]) {
+          a = shots[i];
+          b = shots[i + 1];
+          f = smooth((trip - stations[i]) / (stations[i + 1] - stations[i]));
+          break;
+        }
+      }
+    }
+    let delta = b.angle - a.angle;
+    delta = Math.atan2(Math.sin(delta), Math.cos(delta)); // shortest way round
+    shotNow.angle = a.angle + delta * f;
+    shotNow.distance = a.distance + (b.distance - a.distance) * f;
+    return shotNow;
+  }
+
+  /** Raises the camera until nothing blocks its view of the target. */
+  function clearLineOfSight(position, target) {
+    let lift = 0;
+    // Only the first 80% of the sightline: near the target, tiny overlaps would demand huge lifts.
+    for (let i = 1; i <= 8; i += 1) {
+      const f = i / 10;
+      const x = position.x + (target.x - position.x) * f;
+      const z = position.z + (target.z - position.z) * f;
+      const y = position.y + (target.y - position.y) * f;
+      const ground = sampler.elevation(x, z) + 3;
+      if (ground > y) lift = Math.max(lift, (ground - y) / (1 - f));
+    }
+    position.y += lift;
+  }
+
+  function summitPose(out, time) {
+    const angle = time * 0.06 + 1.2;
+    out.position.set(carPos.x + Math.sin(angle) * 120, carPos.y + 38, carPos.z + Math.cos(angle) * 120);
+    out.target.copy(carPos).setY(carPos.y + 4);
+    return out;
+  }
+
+  function projectsPose(out) {
+    tmp2.subVectors(projectsPeak, summit).setY(0).normalize();
+    side.crossVectors(tmp2, up).normalize();
+    out.position.copy(projectsPeak).addScaledVector(tmp2, 3200).addScaledVector(side, 1800).setY(projectsPeak.y + 1500);
+    out.target.copy(projectsPeak).setY(projectsPeak.y - 300);
+    return out;
+  }
+
+  function contactPose(out, time) {
+    // Close in and looking up at the peak: terrain fills the bottom, blue sky the top.
+    const angle = 0.8 + time * 0.01;
+    out.position.set(summit.x + Math.sin(angle) * 4300, summit.y - 500, summit.z + Math.cos(angle) * 4300);
+    out.target.copy(summit).setY(summit.y - 250);
+    return out;
+  }
+
+  const poseA = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+  const poseB = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+  function blend(into, other, weight) {
+    into.position.lerp(other.position, weight);
+    into.target.lerp(other.target, weight);
+  }
+
+  // Drops the render resolution on slower GPUs, a step at a time, never below 1x.
+  let pixelRatio = quality.pixelRatio;
+  let slowTime = 0;
+  function adaptResolution(dt) {
+    slowTime = dt > 1 / 32 ? slowTime + dt : Math.max(0, slowTime - dt * 0.5);
+    if (slowTime > 1.5 && pixelRatio > 1) {
+      pixelRatio = Math.max(1, pixelRatio - 0.25);
+      renderer.setPixelRatio(pixelRatio);
+      resize();
+      slowTime = 0;
+    }
+  }
+
+  let baseFov = 40;
+  function resize() {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    // Portrait screens get a wider lens so the mountain still fits.
+    baseFov = camera.aspect < 0.8 ? 58 : 40;
+    camera.fov = baseFov;
+    camera.updateProjectionMatrix();
+    routeMaterial.resolution.set(width, height);
+    ghostMaterial.resolution.set(width, height);
+  }
+
+  function update(dt, { reducedMotion = false } = {}) {
+    clock += dt;
+
+    // The car eases toward the scroll position at a capped speed, so it is always
+    // seen driving there, however fast the page is scrolled.
+    if (reducedMotion) trip = state.trip;
+    else {
+      const maxStep = dt * 0.09; // the whole climb takes at least ~11 s
+      const step = (state.trip - trip) * (1 - Math.exp(-dt * 2.4));
+      trip += Math.max(-maxStep, Math.min(maxStep, step));
+      if (Math.abs(state.trip - trip) < 1e-5) trip = state.trip;
+    }
+    route.pointAt(trip, carPos);
+    route.tangentAt(trip, 0.004, carDir);
+    seatCar();
+    car.roll((trip - lastTrip) * route.length);
+    lastTrip = trip;
+
+    const drawn = Math.max(0, Math.min(segmentCount, Math.round(trip * segmentCount)));
+    routeGeometry.instanceCount = drawn;
+    // The dashed "route ahead" only covers what hasn't been driven yet.
+    if (Math.abs(drawn - ghostFrom) > 6 || (drawn === 0) !== (ghostFrom === 0)) {
+      ghostFrom = drawn;
+      ghostGeometry.dispose();
+      ghostGeometry = new LineGeometry().setPositions(linePositions.slice(Math.min(drawn, segmentCount - 1) * 3));
+      ghost.geometry = ghostGeometry;
+      ghost.computeLineDistances();
+    }
+
+    // Camera: orbit -> chase -> summit -> projects -> contact
+    const closeness = smooth(state.focus);
+    orbitPose(pose, clock);
+    blend(pose, chasePose(poseA, closeness), smooth(state.hero));
+    blend(pose, summitPose(poseB, clock), smooth(state.summit));
+    blend(pose, projectsPose(poseA), smooth(state.projects));
+    blend(pose, contactPose(poseB, clock), smooth(state.contact));
+
+    // Stay above the snow and keep the view clear.
+    const groundBelow = ground.elevation(pose.position.x, pose.position.z);
+    pose.position.y = Math.max(pose.position.y, groundBelow + 5);
+    clearLineOfSight(pose.position, pose.target);
+
+    const damping = reducedMotion || first ? 1 : 1 - Math.exp(-dt * 4.5);
+    camPos.lerp(pose.position, damping);
+    camTarget.lerp(pose.target, damping);
+    if (first) {
+      camPos.copy(pose.position);
+      camTarget.copy(pose.target);
+      first = false;
+    }
+    camera.position.copy(camPos);
+    camera.lookAt(camTarget);
+    sky.position.copy(camPos);
+    // Telephoto at the stops: compresses the background like a car photo shoot.
+    const zoom = closeness * smooth(state.hero) * (1 - smooth(state.summit)) * (1 - smooth(state.projects));
+    const fov = THREE.MathUtils.lerp(baseFov, baseFov * 0.62, zoom);
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+
+    // Glow marks the car from afar and fades as the camera gets close.
+    glow.position.copy(carPos).addScaledVector(up, ROUTE_LIFT + 2);
+    const distance = camera.position.distanceTo(carPos);
+    glow.material.opacity = smooth((distance - 60) / 400) * (state.hero > 0.02 ? 1 : 0);
+    glow.scale.setScalar(0.045);
+
+    snow.update(dt, camera, reducedMotion ? 0 : 0.85);
+    clouds.update(reducedMotion ? 0 : dt, camera);
+    adaptResolution(dt);
+    renderer.render(scene, camera);
+  }
+
+  function project(point) {
+    tmp.copy(point).project(camera);
+    const behind = tmp.z > 1;
+    return {
+      x: (tmp.x * 0.5 + 0.5) * canvas.clientWidth,
+      y: (-tmp.y * 0.5 + 0.5) * canvas.clientHeight,
+      visible: !behind && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1,
+      distance: camera.position.distanceTo(point),
+    };
+  }
+
+  /**
+   * Sits the car on the actual terrain facets: samples the ground under each axle
+   * and side, then tilts the body to match, so it never sinks into the slope.
+   */
+  const HALF_WHEELBASE = 1.14 * CAR_SCALE;
+  const HALF_TRACK = 0.72 * CAR_SCALE;
+  const axisX = new THREE.Vector3();
+  const axisY = new THREE.Vector3();
+  const axisZ = new THREE.Vector3();
+  const basis = new THREE.Matrix4();
+  function seatCar() {
+    axisZ.copy(carDir).setY(0).normalize();
+    axisX.crossVectors(up, axisZ).normalize();
+    const g = ground.elevation;
+    const front = g(carPos.x + axisZ.x * HALF_WHEELBASE, carPos.z + axisZ.z * HALF_WHEELBASE);
+    const rear = g(carPos.x - axisZ.x * HALF_WHEELBASE, carPos.z - axisZ.z * HALF_WHEELBASE);
+    const left = g(carPos.x + axisX.x * HALF_TRACK, carPos.z + axisX.z * HALF_TRACK);
+    const right = g(carPos.x - axisX.x * HALF_TRACK, carPos.z - axisX.z * HALF_TRACK);
+    const centre = g(carPos.x, carPos.z);
+    axisZ.set(axisZ.x * 2 * HALF_WHEELBASE, front - rear, axisZ.z * 2 * HALF_WHEELBASE).normalize();
+    axisX.set(axisX.x * 2 * HALF_TRACK, left - right, axisX.z * 2 * HALF_TRACK).normalize();
+    axisY.crossVectors(axisZ, axisX).normalize();
+    axisX.crossVectors(axisY, axisZ).normalize();
+    basis.makeBasis(axisX, axisY, axisZ);
+    car.object.quaternion.setFromRotationMatrix(basis);
+    const seat = Math.max((front + rear + left + right) / 4, centre) + 0.25;
+    carPos.y = seat;
+    car.object.position.set(carPos.x, seat, carPos.z);
+  }
+
+  /** Elevation profile of the route, sampled evenly by distance. */
+  function profile(samples = 200) {
+    return Array.from({ length: samples + 1 }, (_, i) => route.pointAt(i / samples).y);
+  }
+
+  resize();
+  renderer.shadowMap.needsUpdate = true;
+  onProgress(1, "Ready");
+
+  return {
+    state,
+    stations,
+    stationPoints,
+    projectsPeak,
+    summit,
+    routeLength: route.length,
+    usingModel: car.usingModel,
+    resize,
+    update,
+    project,
+    profile,
+    /** Where the car actually is (0..1), which trails the scroll target while driving. */
+    shownTrip: () => trip,
+    internals: { scene, renderer, camera, sun },
+    debug: () => ({ camera: camera.position.clone(), pose: pose.position.clone(), car: carPos.clone(), ground: ground.elevation(camera.position.x, camera.position.z), fov: camera.fov }),
+    raycastPeak(clientX, clientY, radius = 60) {
+      const p = project(projectsPeak);
+      return p.visible && Math.hypot(p.x - clientX, p.y - clientY) < radius;
+    },
+  };
+}

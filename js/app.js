@@ -1,0 +1,398 @@
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { SplitText } from "gsap/SplitText";
+import Lenis from "lenis";
+import { jobs } from "../data/jobs.js";
+import { formatMonth, isCurrent, monthIndex } from "./dates.js";
+import { renderProjects } from "./projects.js";
+import { initCursor, initMagnetic } from "./ui/cursor.js";
+
+gsap.registerPlugin(ScrollTrigger, SplitText);
+
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const isSmall = window.matchMedia("(max-width: 820px)").matches;
+const $ = (selector, root = document) => root.querySelector(selector);
+
+// Oldest first: the trailhead is where it started, the summit is now.
+const climb = [...jobs].sort((a, b) => monthIndex(a.start) - monthIndex(b.start));
+// Share of each chapter spent driving; the rest holds at the stop.
+const DRIVE_SHARE = 0.6;
+
+function dateText(job) {
+  const start = formatMonth(job.start);
+  return job.end && job.end !== job.start ? `${start} – ${formatMonth(job.end)}` : start;
+}
+/**
+ * Fills a logo tile. Image logos (PNG/JPG tiles) fill it edge to edge; single-colour
+ * SVG marks are drawn as a mask so they take the theme colour.
+ */
+function setLogo(element, job) {
+  const url = `url("${new URL(job.logo, document.baseURI).href}")`;
+  const isMark = job.logo.endsWith(".svg");
+  element.classList.toggle("is-mark", isMark);
+  element.style.backgroundImage = isMark ? "" : url;
+  element.style.setProperty("--logo", isMark ? url : "none");
+  element.setAttribute("role", "img");
+  element.setAttribute("aria-label", `${job.company} logo`);
+}
+
+/** SplitText masks clip descenders and accents on tight headings; give them room. */
+function unclip(split) {
+  for (const mask of split.masks ?? []) {
+    mask.style.padding = "0.1em 0.05em 0.2em";
+    mask.style.margin = "-0.1em -0.05em -0.2em";
+  }
+  return split;
+}
+
+// ---------- Static content ----------
+
+function renderJobList() {
+  const list = $("[data-job-list]");
+  const items = [...climb].reverse().map((job) => {
+    const li = document.createElement("li");
+    li.className = "job-list__item";
+    const logo = document.createElement("span");
+    logo.className = "job-list__logo logo-tile";
+    setLogo(logo, job);
+    const body = document.createElement("div");
+    const company = document.createElement("p");
+    company.className = "job-list__company";
+    company.textContent = job.company;
+    const title = document.createElement("p");
+    title.className = "job-list__title";
+    title.textContent = job.title;
+    const meta = document.createElement("p");
+    meta.className = "job-list__meta";
+    meta.textContent = [job.tag, job.team].filter(Boolean).join(" · ");
+    const dates = document.createElement("p");
+    dates.className = "job-list__dates";
+    dates.textContent = dateText(job);
+    body.append(company, title);
+    if (meta.textContent) body.append(meta);
+    body.append(dates);
+    li.append(logo, body);
+    return li;
+  });
+  list.replaceChildren(...items);
+}
+
+function renderCurrently() {
+  const current = climb.filter((job) => isCurrent(job)).at(-1);
+  if (!current) return;
+  setLogo($("[data-currently-logo]"), current);
+  $("[data-currently-text]").textContent = `${current.title} ${current.tag ? `${current.tag.toLowerCase()} ` : ""}at ${current.company}`;
+  $("[data-currently]").hidden = false;
+}
+
+// ---------- Loader ----------
+
+const loader = {
+  value: 0,
+  shown: 0,
+  set(fraction, label) {
+    this.value = Math.max(this.value, fraction);
+    if (label) $("[data-loader-label]").textContent = label;
+  },
+  tick() {
+    this.shown += (this.value - this.shown) * 0.12;
+    const percent = Math.round(this.shown * 100);
+    $("[data-loader-count]").textContent = String(percent);
+    $("[data-loader-bar]").style.transform = `scaleX(${this.shown})`;
+  },
+};
+
+function revealPage() {
+  const tl = gsap.timeline();
+  tl.to("[data-loader]", { clipPath: "inset(0 0 100% 0)", duration: 1.1, ease: "expo.inOut" });
+  tl.add(() => document.body.classList.remove("is-loading"), "-=0.4");
+  const split = unclip(SplitText.create(".hero__title", { type: "chars", mask: "chars" }));
+  tl.from(split.chars, { yPercent: 110, duration: 1.1, stagger: 0.04, ease: "expo.out" }, "-=0.55");
+  tl.from(".hero [data-reveal], .hero__now, .hero__scroll", { y: 24, autoAlpha: 0, duration: 0.9, stagger: 0.08, ease: "power3.out" }, "-=0.8");
+  tl.from(".header", { y: -20, autoAlpha: 0, duration: 0.8, ease: "power3.out" }, "<");
+  return tl;
+}
+
+function sectionReveals() {
+  for (const heading of document.querySelectorAll("section:not(.hero) [data-split]")) {
+    const split = unclip(SplitText.create(heading, { type: "words,chars", mask: "chars" }));
+    gsap.from(split.chars, {
+      yPercent: 110,
+      duration: 1,
+      stagger: 0.025,
+      ease: "expo.out",
+      scrollTrigger: { trigger: heading, start: "top 85%" },
+    });
+  }
+  gsap.from(".projects__panel", {
+    y: 80,
+    autoAlpha: 0,
+    duration: 1.2,
+    ease: "expo.out",
+    scrollTrigger: { trigger: ".projects", start: "top 70%" },
+  });
+  gsap.from(".contact__email, .contact__links .pill", {
+    y: 40,
+    autoAlpha: 0,
+    duration: 1,
+    stagger: 0.08,
+    ease: "expo.out",
+    scrollTrigger: { trigger: ".contact", start: "top 60%" },
+  });
+}
+
+// ---------- Experience progress & card ----------
+
+function buildProfile(world) {
+  const svg = $("[data-profile]");
+  const values = world.profile(240);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const w = 1000;
+  const h = 100;
+  const y = (v) => h - 6 - ((v - min) / (max - min)) * (h - 16);
+  const line = values.map((v, i) => `${i ? "L" : "M"}${((i / (values.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = `
+    <defs><clipPath id="profile-done"><rect data-profile-clip x="0" y="0" width="0" height="${h}"/></clipPath></defs>
+    <path class="profile__area" d="${line} L${w},${h} L0,${h} Z"/>
+    <path class="profile__area profile__area--done" d="${line} L${w},${h} L0,${h} Z" clip-path="url(#profile-done)"/>
+    <path class="profile__line" d="${line}"/>
+    ${world.stations.map((t) => `<line class="profile__tick" x1="${t * w}" x2="${t * w}" y1="${h}" y2="${h - 10}"/>`).join("")}`;
+  const clip = $("[data-profile-clip]");
+  const dot = $("[data-profile-dot]");
+  return (trip) => {
+    const at = trip * (values.length - 1);
+    const i = Math.min(values.length - 2, Math.floor(at));
+    const height = values[i] + (values[i + 1] - values[i]) * (at - i);
+    clip.setAttribute("width", String(trip * w));
+    dot.style.left = `${trip * 100}%`;
+    dot.style.top = `${(y(height) / h) * 100}%`;
+  };
+}
+
+function createCard() {
+  const card = $("[data-stop-card]");
+  const fields = Object.fromEntries([...card.querySelectorAll("[data-card]")].map((el) => [el.dataset.card, el]));
+  let shown = -2;
+  return function show(index) {
+    if (index === shown) return;
+    shown = index;
+    if (index < 0) {
+      gsap.to(card, { autoAlpha: 0, y: 20, filter: "blur(8px)", duration: 0.4, ease: "power2.out" });
+      return;
+    }
+    const job = climb[index];
+    gsap.timeline()
+      .to(card, { autoAlpha: 0, y: -12, filter: "blur(8px)", duration: 0.22, ease: "power2.in" })
+      .add(() => {
+        fields.index.textContent = `${String(index + 1).padStart(2, "0")} / ${String(climb.length).padStart(2, "0")}`;
+        fields.badge.hidden = !isCurrent(job);
+        setLogo(fields.logo, job);
+        fields.company.textContent = job.company;
+        fields.title.textContent = job.title;
+        fields.meta.textContent = [job.tag, job.team].filter(Boolean).join(" · ");
+        fields.meta.hidden = !fields.meta.textContent;
+        fields.dates.textContent = dateText(job);
+      })
+      .fromTo(card, { y: 24 }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.6, ease: "expo.out" });
+  };
+}
+
+function createPins(world, scrollToStop) {
+  const layer = $("[data-pins]");
+  const stopPins = world.stationPoints.map((point, i) => {
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "pin";
+    pin.tabIndex = -1;
+    pin.innerHTML = `<span class="pin__dot">${i + 1}</span><span class="pin__label"></span>`;
+    pin.querySelector(".pin__label").textContent = climb[i].company;
+    pin.addEventListener("click", () => scrollToStop(i));
+    layer.append(pin);
+    return { pin, point };
+  });
+
+  const projectsPin = document.createElement("button");
+  projectsPin.type = "button";
+  projectsPin.className = "pin pin--peak pin--projects";
+  projectsPin.dataset.cursorLabel = "Explore";
+  projectsPin.innerHTML = `<span class="pin__flag"></span><span class="pin__label">Projects<small>Next peak →</small></span>`;
+  projectsPin.addEventListener("click", () => document.getElementById("projects").scrollIntoView());
+  layer.append(projectsPin);
+
+  function place(element, point, opacity) {
+    const p = world.project(point);
+    const show = p.visible && opacity > 0.01;
+    element.style.opacity = show ? String(opacity) : "0";
+    element.style.pointerEvents = show && opacity > 0.5 ? "auto" : "none";
+    if (show) element.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+  }
+
+  return ({ hero, active, focus, projects, contact }) => {
+    const inTrip = Math.min(1, hero * 1.4) * (1 - projects) * (1 - contact);
+    stopPins.forEach(({ pin, point }, i) => {
+      pin.classList.toggle("is-active", i === active);
+      pin.classList.toggle("is-passed", i < active);
+      // Pins crowd a close-up; keep only the current one when the camera is near the car.
+      const near = focus > 0.6 && i !== active;
+      place(pin, point, inTrip * (near ? 0 : 1));
+    });
+    // On phones the intro pin would sit on top of the title, so it waits for the Projects section.
+    const introPin = isSmall ? 0 : 1 - hero;
+    place(projectsPin, world.projectsPeak, Math.max(introPin, projects, contact * 0.8));
+  };
+}
+
+// ---------- Scroll -> world state ----------
+
+function readScroll(world, sections) {
+  const vh = window.innerHeight;
+  const heroBox = sections.hero.getBoundingClientRect();
+  const expBox = sections.experience.getBoundingClientRect();
+  const projBox = sections.projects.getBoundingClientRect();
+  const contactBox = sections.contact.getBoundingClientRect();
+
+  const hero = Math.min(1, Math.max(0, -heroBox.top / (heroBox.height * 0.85)));
+  const expProgress = Math.min(1, Math.max(0, -expBox.top / (expBox.height - vh)));
+
+  // Each role is a chapter: drive to the stop, then hold there while the card reads.
+  const n = world.stations.length;
+  const units = expProgress * (n + 0.6);
+  const chapter = Math.min(n - 1, Math.floor(units));
+  const drive = Math.min(1, (units - chapter) / DRIVE_SHARE);
+  const eased = drive < 0.5 ? 2 * drive * drive : 1 - (-2 * drive + 2) ** 2 / 2;
+  const from = chapter === 0 ? 0 : world.stations[chapter - 1];
+  const to = world.stations[chapter];
+
+  return {
+    hero,
+    trip: units >= n ? 1 : from + (to - from) * eased,
+    atSummit: units >= n - 0.15,
+    projects: Math.min(1, Math.max(0, (vh - projBox.top) / vh)),
+    contact: Math.min(1, Math.max(0, (vh - contactBox.top) / vh)),
+    stageVisible: expBox.top < vh * 0.5 && expBox.bottom > vh * 0.5,
+  };
+}
+
+/**
+ * Camera closeness and the active stop come from where the car actually is
+ * (it trails the scroll while driving), so cards and shots never get ahead of it.
+ */
+function followCar(world, shown) {
+  const stations = world.stations;
+  let k = stations.findIndex((t) => shown <= t + 1e-4);
+  if (k === -1) k = stations.length - 1;
+  const from = k === 0 ? 0 : stations[k - 1];
+  const f = Math.min(1, Math.max(0, (shown - from) / (stations[k] - from || 1)));
+  const arrived = Math.abs(shown - stations[k]) < 0.0012;
+  return { focus: 1 - 0.92 * Math.sin(Math.PI * f), active: arrived ? k : -1 };
+}
+// ---------- Boot ----------
+
+async function boot() {
+  // The intro always starts at the top, with the wide shot of the mountain.
+  if (!location.hash) {
+    history.scrollRestoration = "manual";
+    window.scrollTo(0, 0);
+  }
+  renderJobList();
+  renderCurrently();
+  renderProjects($("#projects"));
+  initCursor();
+  initMagnetic();
+
+  const lenis = reducedMotion ? null : new Lenis({ lerp: 0.085, wheelMultiplier: 0.9 });
+  if (lenis) {
+    lenis.on("scroll", ScrollTrigger.update);
+    gsap.ticker.add((time) => lenis.raf(time * 1000));
+    gsap.ticker.lagSmoothing(0);
+    lenis.stop();
+  }
+
+  const canvas = $("[data-scene]");
+  const loaderTicker = () => loader.tick();
+  gsap.ticker.add(loaderTicker);
+
+  let world = null;
+  try {
+    if (!canvas.getContext("webgl2")) throw new Error("WebGL2 unavailable");
+    const { createWorld } = await import("./scene/world.js");
+    world = await createWorld({
+      canvas,
+      stopCount: climb.length,
+      quality: isSmall
+        ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900 }
+        : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 2), snow: 2200 },
+      onProgress: (fraction, label) => loader.set(fraction * 0.95, label),
+    });
+  } catch (error) {
+    console.error(error);
+    document.documentElement.classList.add("no-webgl");
+  }
+
+  loader.set(1, "Ready");
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  gsap.ticker.remove(loaderTicker);
+  loader.shown = 1;
+  loader.tick();
+  revealPage();
+  sectionReveals();
+  lenis?.start();
+
+  if (!world) return;
+  document.documentElement.classList.add("has-world");
+  if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { __world: world, __lenis: lenis });
+
+  const sections = {
+    hero: $(".hero"),
+    experience: $("[data-experience]"),
+    projects: $("#projects"),
+    contact: $("#contact"),
+  };
+  sections.experience.style.setProperty("--chapters", String(climb.length + 0.6));
+
+  const showCard = createCard();
+  const updateProfile = buildProfile(world);
+  const scrollToStop = (index) => {
+    const box = sections.experience.getBoundingClientRect();
+    const total = sections.experience.offsetHeight - window.innerHeight;
+    const target = window.scrollY + box.top + ((index + 0.75) / (climb.length + 0.6)) * total;
+    if (lenis) lenis.scrollTo(target, { duration: 1.6 });
+    else window.scrollTo(0, target);
+  };
+  const placePins = createPins(world, scrollToStop);
+  const navLinks = [...document.querySelectorAll("[data-nav]")];
+
+  window.addEventListener("resize", () => world.resize());
+  window.addEventListener("pointermove", (event) => {
+    world.state.pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
+    world.state.pointer.y = (event.clientY / window.innerHeight) * 2 - 1;
+  });
+
+  let last = performance.now();
+  let summitBlend = 0;
+  gsap.ticker.add(() => {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    // ?debug: set window.__freeze = { hero, trip, ... } to hold a scroll state.
+    const s = window.__freeze ? { ...readScroll(world, sections), stageVisible: true, ...window.__freeze } : readScroll(world, sections);
+    const follow = followCar(world, world.shownTrip());
+    s.active = follow.active;
+    s.focus = follow.focus;
+    const summit = s.atSummit && world.shownTrip() > 0.999 ? 1 : 0;
+    summitBlend += (summit - summitBlend) * Math.min(1, dt * 1.5);
+    Object.assign(world.state, { hero: s.hero, trip: s.trip, focus: s.focus, summit: summitBlend, projects: s.projects, contact: s.contact });
+    world.update(dt, { reducedMotion });
+    updateProfile(world.shownTrip());
+    showCard(s.stageVisible ? s.active : -1);
+    placePins(s);
+    document.body.classList.toggle("in-trip", s.stageVisible);
+    const current = s.contact > 0.5 ? "#contact" : s.projects > 0.5 ? "#projects" : s.hero > 0.6 ? "#experience" : "";
+    navLinks.forEach((link) => link.classList.toggle("is-current", link.getAttribute("href") === current));
+  });
+}
+
+boot();

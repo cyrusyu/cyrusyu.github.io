@@ -1,153 +1,152 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cyrus Yu | Mechanical Engineering</title>
-  <meta name="description" content="Cyrus Yu, Mechanical Engineering student at the University of Waterloo. Experience at Tesla, Rocket Lab, Kardium, Toyota and more.">
-  <meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111316" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Cyrus Yu, Mechanical Engineering at the University of Waterloo. Experience at Tesla, Rocket Lab, Kardium, Toyota and more.">
+  <meta name="theme-color" content="#cfe3f7">
   <meta property="og:title" content="Cyrus Yu | Mechanical Engineering">
-  <meta property="og:description" content="Mechanical Engineering at the University of Waterloo. The climb so far, one stop at a time.">
+  <meta property="og:description" content="The climb so far, one role at a time.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://cyrusyu.github.io/">
-  <link rel="icon" type="image/png" href="favicon.png">
-  <script>
-    (function () {
-      var stored = null;
-      try { stored = localStorage.getItem("theme"); } catch (e) {}
-      var dark = stored ? stored === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-      document.documentElement.dataset.theme = dark ? "dark" : "light";
-    })();
-  </script>
-  <link rel="stylesheet" href="css/styles.css">
-  <script type="module" src="js/main.js"></script>
-</head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
-  <header class="site-header">
-    <a class="brand" href="#top">
-      <img src="favicon.png" width="28" height="28" alt="">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/cursor.css">
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/index.js",
+        "gsap/ScrollTrigger": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/ScrollTrigger.js",
+        "gsap/SplitText": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/SplitText.js",
+        "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.mjs"
+      }
+    }
+  </script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body class="is-loading">
+  <a class="skip-link" href="#experience">Skip to experience</a>
+
+  <canvas class="scene" data-scene aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- Preloader -->
+  <div class="loader" data-loader role="status" aria-live="polite">
+    <div class="loader__top">
+      <img class="loader__mark" src="favicon.svg" width="36" height="36" alt="">
       <span>Cyrus Yu</span>
+    </div>
+    <div class="loader__count"><span data-loader-count>0</span><small>%</small></div>
+    <div class="loader__bottom">
+      <span data-loader-label>Warming up</span>
+      <div class="loader__bar"><span data-loader-bar></span></div>
+    </div>
+  </div>
+
+  <header class="header">
+    <a class="header__brand" href="#top" aria-label="Back to top" data-cursor-label="Top">
+      <img src="favicon.svg" width="40" height="40" alt="">
     </a>
-    <nav class="site-nav" aria-label="Sections">
-      <a href="#experience">Experience</a>
-      <a href="#projects">Projects</a>
-      <a href="#contact">Contact</a>
+    <nav class="header__nav" aria-label="Sections">
+      <a href="#experience" data-nav>Experience</a>
+      <a href="#projects" data-nav>Projects</a>
+      <a href="#contact" data-nav>Contact</a>
     </nav>
-    <button class="theme-toggle" type="button" data-theme-toggle>
-      <span class="theme-toggle__icon" aria-hidden="true"></span>
-    </button>
+    <a class="header__cta" href="mailto:cyrusyu73@gmail.com" data-magnetic><span data-magnetic-inner>Say hi</span></a>
   </header>
 
-  <main id="main">
-    <section class="hero" id="top">
-      <p class="eyebrow">Mechanical Engineering · University of Waterloo</p>
-      <h1 class="hero__title">Cyrus Yu</h1>
-      <p class="hero__lead">Engineer in the making, climbing one co-op at a time. Scroll to drive the route.</p>
-      <p class="hero__currently" data-currently hidden>
-        <span class="pulse" aria-hidden="true"></span>
-        <span>Currently: <strong data-currently-text></strong></span>
-      </p>
-      <div class="hero__actions">
-        <a class="button button--primary" href="https://www.linkedin.com/in/cyrusyu" target="_blank" rel="noopener">LinkedIn</a>
-        <a class="button" href="https://drive.google.com/file/d/1vAG5_Tia54t-5rqye3gPlnfsSHu3M4p9/view?usp=sharing" target="_blank" rel="noopener">Full portfolio (PDF)</a>
-        <a class="button" href="#contact">Contact</a>
-      </div>
+  <!-- Map pins projected from 3D -->
+  <div class="pins" data-pins aria-hidden="true"></div>
 
-      <nav class="range" aria-label="Choose a mountain">
-        <a class="peak" href="#experience" data-peak aria-current="false">
-          <svg class="peak__art" viewBox="0 0 120 60" aria-hidden="true" focusable="false">
-            <path class="peak__far" d="M0 60 L28 26 L46 40 L70 12 L120 60 Z"/>
-            <path class="peak__near" d="M8 60 L52 10 L64 22 L72 16 L112 60 Z"/>
-            <path class="peak__trail" d="M22 58 Q60 52 84 48 Q70 40 48 38 Q62 30 66 22"/>
-          </svg>
-          <span class="peak__name">Experience</span>
-          <span class="peak__meta">Every job, from trailhead to summit</span>
-        </a>
-        <a class="peak" href="#projects" data-peak aria-current="false">
-          <svg class="peak__art" viewBox="0 0 120 60" aria-hidden="true" focusable="false">
-            <path class="peak__far" d="M0 60 L40 20 L58 34 L84 18 L120 60 Z"/>
-            <path class="peak__near" d="M10 60 L46 24 L62 8 L78 26 L110 60 Z"/>
-            <path class="peak__trail peak__trail--dashed" d="M24 58 Q60 52 82 46 Q66 38 52 34 Q60 22 62 12"/>
-          </svg>
-          <span class="peak__name">Projects</span>
-          <span class="peak__meta" data-project-count>Coming soon</span>
-        </a>
-      </nav>
+  <main>
+    <section class="hero" id="top">
+      <div class="hero__inner">
+        <p class="kicker hero__school" data-reveal>
+          <img src="assets/logos/uwaterloo.png" width="22" height="22" alt="">
+          <span>MechE @ UWaterloo</span>
+        </p>
+        <h1 class="hero__title" data-split>Cyrus Yu</h1>
+        <p class="hero__now glass" data-currently hidden>
+          <span class="pulse" aria-hidden="true"></span>
+          <span class="hero__now-logo" data-currently-logo></span>
+          <span>Now: <strong data-currently-text></strong></span>
+        </p>
+      </div>
+      <div class="hero__scroll" aria-hidden="true">
+        <span>Scroll to start the climb</span>
+        <span class="hero__scroll-line"></span>
+      </div>
     </section>
 
-    <section class="trail" id="experience" aria-labelledby="experience-title">
-      <div class="trail__intro">
-        <p class="eyebrow">Route 01</p>
-        <h2 id="experience-title" class="section-title">Experience</h2>
-      </div>
+    <section class="experience" id="experience" aria-labelledby="experience-title" data-experience>
+      <div class="stage">
+        <div class="stage__head">
+          <p class="kicker">Route 01</p>
+          <h2 id="experience-title" class="stage__title">Experience</h2>
+        </div>
 
-      <div class="trail__layout">
-        <figure class="trail__scene">
-          <div class="trail__hud" aria-hidden="true">
-            <div class="stat">
-              <span class="stat__label">Elevation</span>
-              <span class="stat__value"><span data-hud-elevation>0</span><small> m</small></span>
-            </div>
-            <div class="stat">
-              <span class="stat__label">Time</span>
-              <span class="stat__value" data-hud-time>0m</span>
-            </div>
-            <div class="stat">
-              <span class="stat__label">Stops</span>
-              <span class="stat__value"><span data-hud-stops>0</span><small> / <span data-hud-total>0</span></small></span>
+
+        </div>
+        <article class="stop-card glass" data-stop-card aria-live="polite">
+          <div class="stop-card__top">
+            <span class="stop-card__index" data-card="index">01 / 09</span>
+            <span class="stop-card__badge" data-card="badge" hidden>Now</span>
+          </div>
+          <div class="stop-card__main">
+            <span class="stop-card__logo" data-card="logo" role="img"></span>
+            <div>
+              <p class="stop-card__company" data-card="company"></p>
+              <p class="stop-card__title" data-card="title"></p>
+              <p class="stop-card__meta" data-card="meta"></p>
             </div>
           </div>
-          <div class="trail__map" data-trail-scene></div>
-          <div class="trail-profile" data-trail-profile></div>
-          <figcaption class="visually-hidden">An illustrated mountain road. A white 1990 Miata drives up it as you scroll, passing one stop per job, with the most recent role at the summit.</figcaption>
-        </figure>
+          <p class="stop-card__dates" data-card="dates"></p>
+        </article>
 
-        <ol class="trail__stops" data-trail-stops aria-label="Work history, earliest first"></ol>
+        <div class="profile glass" aria-hidden="true">
+          <svg class="profile__chart" data-profile preserveAspectRatio="none"></svg>
+          <span class="profile__dot" data-profile-dot></span>
+        </div>
       </div>
+
+      <!-- Accessible, crawlable list of every role; also the no-WebGL fallback -->
+      <ol class="job-list" data-job-list aria-label="Work history, most recent first"></ol>
     </section>
 
     <section class="projects" id="projects" aria-labelledby="projects-title">
-      <p class="eyebrow">Route 02</p>
-      <h2 id="projects-title" class="section-title">Projects</h2>
-
-      <div class="projects__empty" data-project-empty hidden>
-        <svg class="projects__empty-art" viewBox="0 0 160 80" aria-hidden="true" focusable="false">
-          <path class="peak__far" d="M0 80 L46 30 L70 48 L104 16 L160 80 Z"/>
-          <path class="peak__near" d="M14 80 L66 26 L84 8 L102 30 L146 80 Z"/>
-          <path class="peak__trail peak__trail--dashed" d="M30 78 Q78 70 110 62 Q88 52 70 46 Q80 30 84 14"/>
-        </svg>
-        <div>
-          <h3>Trail under construction</h3>
-          <p>Builds, prototypes and the Miata rebuild are on their way.</p>
+      <div class="projects__panel glass">
+        <p class="kicker">Route 02 · The next peak over</p>
+        <h2 id="projects-title" class="section-title" data-split>Projects</h2>
+        <div class="projects__empty" data-project-empty hidden>
+          <p class="projects__empty-title">Trail under construction</p>
+          <p>Builds, prototypes and the Miata rebuild are on their way up this one.</p>
         </div>
+        <div class="projects__list" data-project-list hidden></div>
       </div>
-      <div class="projects__list" data-project-list hidden></div>
     </section>
 
     <section class="contact" id="contact" aria-labelledby="contact-title">
-      <p class="eyebrow">Summit register</p>
-      <h2 id="contact-title" class="section-title">Let's talk</h2>
-      <p class="contact__lead">Open to engineering roles and interesting problems.</p>
+      <p class="kicker">Summit register</p>
+      <h2 id="contact-title" class="contact__title" data-split>Let's build something.</h2>
+      <a class="contact__email" href="mailto:cyrusyu73@gmail.com" data-cursor-label="Email">cyrusyu73@gmail.com</a>
       <div class="contact__links">
-        <a class="contact__link" href="mailto:cyrusyu73@gmail.com">
-          <span class="contact__label">Email</span>
-          <span>cyrusyu73@gmail.com</span>
-        </a>
-        <a class="contact__link" href="https://www.linkedin.com/in/cyrusyu" target="_blank" rel="noopener">
-          <span class="contact__label">LinkedIn</span>
-          <span>linkedin.com/in/cyrusyu</span>
-        </a>
+        <a class="pill glass" href="https://www.linkedin.com/in/cyrusyu" target="_blank" rel="noopener" data-magnetic><span data-magnetic-inner>LinkedIn ↗</span></a>
+        <a class="pill glass" href="https://drive.google.com/file/d/1vAG5_Tia54t-5rqye3gPlnfsSHu3M4p9/view?usp=sharing" target="_blank" rel="noopener" data-magnetic><span data-magnetic-inner>Portfolio PDF ↗</span></a>
+        <a class="pill glass" href="https://github.com/cyrusyu" target="_blank" rel="noopener" data-magnetic><span data-magnetic-inner>GitHub ↗</span></a>
       </div>
+
     </section>
   </main>
-
-  <footer class="site-footer">
-    <p>© <span data-year>2026</span> Cyrus Yu</p>
-    <p><a href="https://github.com/cyrusyu/cyrusyu.github.io" target="_blank" rel="noopener">Source</a></p>
-  </footer>
 
   <dialog class="lightbox" data-lightbox aria-label="Photo viewer">
     <button class="lightbox__close" type="button" data-lightbox-close aria-label="Close">×</button>
@@ -158,5 +157,11 @@
     </figure>
     <button class="lightbox__nav lightbox__nav--next" type="button" data-lightbox-next aria-label="Next photo">›</button>
   </dialog>
+  <!--
+    Credits: 3D car model "Mazda MX-5 MIATA (NA)" by themodel_finder
+    (https://sketchfab.com/3d-models/mazda-mx-5-miata-na-5975ffef4ffc4a53a6c626e5d16040fb),
+    licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), recoloured.
+    Terrain derived from AWS Terrain Tiles (https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+  -->
 </body>
 </html>

@@ -12,7 +12,7 @@
  * @property {string} [team]   Optional team or focus area, shown next to the tag.
  * @property {string} start    "YYYY-MM".
  * @property {string} [end]    "YYYY-MM". Omit for a single-month role.
- * @property {string} logo     Path to a single-colour SVG (drawn with currentColor).
+ * @property {string} logo     Square logo tile (PNG/JPG), or a single-colour SVG mark.
  */
 
 /** @type {Job[]} */
@@ -25,7 +25,7 @@ export const jobs = [
     team: "High Voltage Systems + Thermal Systems",
     start: "2026-09",
     end: "2027-04",
-    logo: "assets/logos/tesla.svg",
+    logo: "assets/logos/tesla.png",
   },
   {
     id: "rocket-lab",
@@ -34,7 +34,7 @@ export const jobs = [
     tag: "Intern",
     start: "2026-05",
     end: "2026-08",
-    logo: "assets/logos/rocket-lab.svg",
+    logo: "assets/logos/rocket-lab.png",
   },
   {
     id: "kardium",
@@ -43,7 +43,7 @@ export const jobs = [
     tag: "Intern",
     start: "2025-09",
     end: "2025-12",
-    logo: "assets/logos/kardium.svg",
+    logo: "assets/logos/kardium.png",
   },
   {
     id: "toyota",
@@ -61,7 +61,7 @@ export const jobs = [
     tag: "Student Design Team",
     start: "2024-09",
     end: "2025-08",
-    logo: "assets/logos/bwc.svg",
+    logo: "assets/logos/bwc.png",
   },
   {
     id: "flatiron",
@@ -70,7 +70,7 @@ export const jobs = [
     tag: "Intern",
     start: "2023-09",
     end: "2023-12",
-    logo: "assets/logos/flatiron.svg",
+    logo: "assets/logos/flatiron.png",
   },
   {
     id: "tesla-project-management",
@@ -79,20 +79,20 @@ export const jobs = [
     tag: "Intern",
     start: "2023-01",
     end: "2023-04",
-    logo: "assets/logos/tesla.svg",
+    logo: "assets/logos/tesla.png",
   },
   {
     id: "elections-canada",
     company: "Elections Canada",
     title: "Deputy Returning Officer",
     start: "2021-09",
-    logo: "assets/logos/elections-canada.svg",
+    logo: "assets/logos/elections-canada.png",
   },
   {
     id: "pne",
     company: "Pacific National Exhibition",
     title: "Concession Attendant",
     start: "2021-08",
-    logo: "assets/logos/pne.svg",
+    logo: "assets/logos/pne.png",
   },
 ];
