@@ -35,3 +35,6 @@ npm-debug.log*
 *.bundle
 *.zip
 backups/
+
+# Local working notes
+HANDOFF.md
