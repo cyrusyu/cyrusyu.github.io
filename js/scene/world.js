@@ -270,6 +270,7 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
   const stations = Array.from({ length: stopCount }, (_, i) => (stopCount === 1 ? 1 : 0.05 + (0.95 * i) / (stopCount - 1)));
   const stationPoints = stations.map((t) => route.pointAt(t).clone().add(new THREE.Vector3(0, ROUTE_LIFT, 0)));
   const projectsPeak = findNeighbourPeak(sampler, summitPixel);
+  projectsPeak.y = ground.elevation(projectsPeak.x, projectsPeak.z) + 6; // sit on the rendered facets
 
   onProgress(0.7, "Fuelling the Miata");
   const car = await createCar();
@@ -463,15 +464,15 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     ghostMaterial.resolution.set(width, height);
   }
 
-  function update(dt, { reducedMotion = false } = {}) {
+  function update(dt, { reducedMotion = false, driveDt = dt, instant = false } = {}) {
     clock += dt;
 
     // The car eases toward the scroll position at a capped speed, so it is always
     // seen driving there, however fast the page is scrolled.
-    if (reducedMotion) trip = state.trip;
+    if (reducedMotion || instant) trip = state.trip;
     else {
-      const maxStep = dt * 0.09; // the whole climb takes at least ~11 s
-      const step = (state.trip - trip) * (1 - Math.exp(-dt * 2.4));
+      const maxStep = driveDt * 0.09; // the whole climb takes at least ~11 s
+      const step = (state.trip - trip) * (1 - Math.exp(-driveDt * 2.4));
       trip += Math.max(-maxStep, Math.min(maxStep, step));
       if (Math.abs(state.trip - trip) < 1e-5) trip = state.trip;
     }
@@ -513,6 +514,8 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
       camTarget.copy(pose.target);
       first = false;
     }
+    // The eased camera can cut corners between shots; never let it dip into a slope.
+    camPos.y = Math.max(camPos.y, ground.elevation(camPos.x, camPos.z) + 5);
     camera.position.copy(camPos);
     camera.lookAt(camTarget);
     sky.position.copy(camPos);
@@ -536,13 +539,27 @@ export async function createWorld({ canvas, quality, stopCount, onProgress = () 
     renderer.render(scene, camera);
   }
 
+  /** True when terrain stands between the camera and the point (pins behind ridges hide). */
+  function occluded(point) {
+    const from = camera.position;
+    for (let i = 1; i < 32; i += 1) {
+      const f = i / 32;
+      const x = from.x + (point.x - from.x) * f;
+      const y = from.y + (point.y - from.y) * f;
+      const z = from.z + (point.z - from.z) * f;
+      if (ground.elevation(x, z) > y + 4) return true;
+    }
+    return false;
+  }
+
   function project(point) {
     tmp.copy(point).project(camera);
-    const behind = tmp.z > 1;
+    const inFront = tmp.z < 1;
+    const onScreen = inFront && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
     return {
       x: (tmp.x * 0.5 + 0.5) * canvas.clientWidth,
       y: (-tmp.y * 0.5 + 0.5) * canvas.clientHeight,
-      visible: !behind && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1,
+      visible: onScreen && !occluded(point),
       distance: camera.position.distanceTo(point),
     };
   }

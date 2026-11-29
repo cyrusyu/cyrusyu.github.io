@@ -75,7 +75,7 @@ img { display: block; max-width: 100%; }
     linear-gradient(180deg, rgba(255, 255, 255, 0) 70%, rgba(228, 238, 248, 0.35));
 }
 .grain {
-  position: fixed; inset: -50%; z-index: 2; pointer-events: none; opacity: 0.07;
+  position: fixed; inset: -50%; z-index: 3; pointer-events: none; opacity: 0.07;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   animation: grain 1s steps(6) infinite;
 }
@@ -85,7 +85,12 @@ img { display: block; max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .grain { animation: none; } }
 
-main, .header, .pins { position: relative; z-index: 3; }
+/* Layers: scene 0, vignette 1, map pins 2, grain 3, page content 4, header 50.
+   Pins sit under the text; content sections let clicks through to them except on
+   their own children. */
+main { position: relative; z-index: 4; pointer-events: none; }
+main section > * { pointer-events: auto; }
+.experience > .stage { pointer-events: none; }
 
 /* ---------- Loader ---------- */
 .loader {
@@ -197,7 +202,7 @@ main, .header, .pins { position: relative; z-index: 3; }
 }
 
 /* ---------- Pins (projected from 3D) ---------- */
-.pins { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+.pins { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 .pin {
   position: absolute; left: 0; top: 0;
   display: flex; align-items: center; gap: 8px;
@@ -375,22 +380,36 @@ main, .header, .pins { position: relative; z-index: 3; }
 .contact {
   min-height: 100vh; min-height: 100svh;
   display: flex; flex-direction: column; justify-content: flex-end;
-  padding: 30vh var(--pad) 28px;
+  padding: 24vh var(--pad) max(40px, 6vh);
 }
 .contact__title {
   margin-top: 14px;
-  font-size: clamp(3rem, 9vw, 8.5rem); font-weight: 800; line-height: 0.88; letter-spacing: -0.06em; color: #fff;
+  font-size: min(clamp(3rem, 9vw, 8.5rem), 15vh); font-weight: 800; line-height: 0.88; letter-spacing: -0.06em; color: #fff;
   text-shadow: 0 10px 60px rgba(11, 26, 42, 0.3);
 }
 .contact__email {
-  display: inline-block; align-self: flex-start; margin-top: 28px;
-  font-family: var(--serif); font-style: italic; font-size: clamp(1.8rem, 4.5vw, 3.6rem); line-height: 1.1;
+  display: inline-block; align-self: flex-start; max-width: 100%; margin-top: min(28px, 4vh);
+  padding: 0.12em 0.45em 0.18em; border-radius: 16px; overflow-wrap: anywhere;
+  font-family: var(--serif); font-style: italic; font-size: min(clamp(1.6rem, 4.5vw, 3.6rem), 8vh); line-height: 1.1;
   text-decoration: none; color: var(--ink);
+  background-color: var(--frost-strong);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   background: linear-gradient(var(--accent), var(--accent)) left bottom / 0 2px no-repeat;
   transition: background-size 0.6s var(--ease-out), color 0.3s;
 }
 .contact__email:hover { background-size: 100% 2px; color: var(--accent); }
-.contact__links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.contact__links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: min(28px, 4vh); }
+/* Short screens (phones in landscape): tighten the stacked sections so nothing falls off. */
+@media (max-height: 520px) {
+  .contact { padding-top: calc(var(--header-h) + 12px); padding-bottom: 20px; }
+  .contact .kicker, .hero__scroll { display: none; }
+  .hero { padding-bottom: 40px; }
+  .hero__title { font-size: min(clamp(4.4rem, 15vw, 15rem), 30vh); }
+  .stop-card { padding: 12px 16px; }
+  .stop-card__main { margin-top: 8px; }
+  .stop-card__dates { margin-top: 8px; padding-top: 8px; }
+  .profile { display: none; }
+}
 .pill { display: inline-flex; padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 0.92rem; text-decoration: none; transition: transform 0.4s var(--ease-out); }
 .pill span { display: inline-block; transition: transform 0.4s var(--ease-out); }
 /* ---------- Fallback without WebGL ---------- */

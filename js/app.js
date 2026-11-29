@@ -11,6 +11,7 @@ gsap.registerPlugin(ScrollTrigger, SplitText);
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isSmall = window.matchMedia("(max-width: 820px)").matches;
+const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
 const $ = (selector, root = document) => root.querySelector(selector);
 
 // Oldest first: the trailhead is where it started, the summit is now.
@@ -29,6 +30,7 @@ function dateText(job) {
 function setLogo(element, job) {
   const url = `url("${new URL(job.logo, document.baseURI).href}")`;
   const isMark = job.logo.endsWith(".svg");
+  element.classList.add("logo-tile");
   element.classList.toggle("is-mark", isMark);
   element.style.backgroundImage = isMark ? "" : url;
   element.style.setProperty("--logo", isMark ? url : "none");
@@ -131,7 +133,9 @@ function sectionReveals() {
     ease: "expo.out",
     scrollTrigger: { trigger: ".projects", start: "top 70%" },
   });
-  gsap.from(".contact__email, .contact__links .pill", {
+  // Animate the wrappers, not the pills: the pills have their own CSS transform
+  // transition (magnetic hover), which fights a GSAP transform and can leave them offset.
+  gsap.from(".contact__email, .contact__links", {
     y: 40,
     autoAlpha: 0,
     duration: 1,
@@ -238,9 +242,9 @@ function createPins(world, scrollToStop) {
       const near = focus > 0.6 && i !== active;
       place(pin, point, inTrip * (near ? 0 : 1));
     });
-    // On phones the intro pin would sit on top of the title, so it waits for the Projects section.
-    const introPin = isSmall ? 0 : 1 - hero;
-    place(projectsPin, world.projectsPeak, Math.max(introPin, projects, contact * 0.8));
+    // Only shown while the Projects section frames its peak, so it never collides with
+    // the landing title or the contact text.
+    place(projectsPin, world.projectsPeak, projects * (1 - contact));
   };
 }
 
@@ -358,8 +362,9 @@ async function boot() {
     const box = sections.experience.getBoundingClientRect();
     const total = sections.experience.offsetHeight - window.innerHeight;
     const target = window.scrollY + box.top + ((index + 0.75) / (climb.length + 0.6)) * total;
-    if (lenis) lenis.scrollTo(target, { duration: 1.6 });
-    else window.scrollTo(0, target);
+    // Lenis only drives wheel scrolling; touch devices scroll natively.
+    if (lenis && !coarsePointer) lenis.scrollTo(target, { duration: 1.6 });
+    else window.scrollTo({ top: target, behavior: reducedMotion ? "auto" : "smooth" });
   };
   const placePins = createPins(world, scrollToStop);
   const navLinks = [...document.querySelectorAll("[data-nav]")];
@@ -374,7 +379,8 @@ async function boot() {
   let summitBlend = 0;
   gsap.ticker.add(() => {
     const now = performance.now();
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const elapsed = (now - last) / 1000;
+    const dt = Math.min(0.05, elapsed);
     last = now;
 
     // ?debug: set window.__freeze = { hero, trip, ... } to hold a scroll state.
@@ -385,7 +391,8 @@ async function boot() {
     const summit = s.atSummit && world.shownTrip() > 0.999 ? 1 : 0;
     summitBlend += (summit - summitBlend) * Math.min(1, dt * 1.5);
     Object.assign(world.state, { hero: s.hero, trip: s.trip, focus: s.focus, summit: summitBlend, projects: s.projects, contact: s.contact });
-    world.update(dt, { reducedMotion });
+    // The car uses real elapsed time, so a slow frame rate never slows the drive itself.
+    world.update(dt, { reducedMotion, driveDt: Math.min(0.25, elapsed), instant: Boolean(window.__instantDrive) });
     updateProfile(world.shownTrip());
     showCard(s.stageVisible ? s.active : -1);
     placePins(s);

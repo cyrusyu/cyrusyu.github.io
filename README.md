@@ -49,7 +49,9 @@ npx serve .
 ```
 
 Then open http://localhost:8000. Add `?debug` to expose `window.__world` and `window.__lenis`.
-Setting `window.__freeze = { hero: 1, trip: 0.5 }` holds a scroll state for tuning camera shots.
+Setting `window.__freeze = { hero: 1, trip: 0.5 }` holds a scroll state for tuning camera shots,
+and `window.__instantDrive = true` makes the car jump straight to the scroll position (handy for
+automated layout checks in throttled browsers).
 
 ## Editing content
 

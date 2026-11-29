@@ -178,12 +178,13 @@ export function createClouds({
       let edge = clamp01((hx - ax) / EDGE_FADE);
       if (ih > 0) edge = Math.min(edge, clamp01((ax - ih) / EDGE_FADE));
 
-      // Camera distance fade: gone by 150 m, full beyond 900 m.
+      // Camera distance fade: gone by 700 m, full beyond 2,400 m, so camera moves
+      // never fly through a wall of cloud.
       const ddx = px - camX;
       const ddy = sprite.position.y - camY;
       const ddz = cz + dz - camZ;
       const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
-      const near = smoothstep(150, 900, dist);
+      const near = smoothstep(700, 2400, dist);
 
       // Gentle fade when the camera is below the cloud and looking up.
       const below = clamp01(-ddy / 800);
