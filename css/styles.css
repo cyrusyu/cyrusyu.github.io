@@ -467,6 +467,7 @@ main section > * { pointer-events: auto; }
 .arcade__play:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -10px rgba(255, 90, 31, 0.8); }
 .arcade__play:hover span { transform: translateX(3px); }
 .arcade__play:disabled { opacity: 0.6; cursor: progress; }
+.arcade__status:not(:empty) { margin-top: 10px; font-size: 0.85rem; color: #b8370c; }
 @media (max-width: 760px) {
   .arcade { flex-basis: 100%; }
   .arcade__preview { height: 160px; }

@@ -11,8 +11,20 @@ import * as THREE from "three";
  * @param {{ reducedMotion?: boolean, paused?: () => boolean }} [options]
  */
 export function createTurntable(canvas, car, { reducedMotion = false, paused = () => false } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Light on phones: their browsers give a page little graphics memory beside the main scene.
+  const phone = window.matchMedia("(pointer: coarse)").matches;
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !phone, powerPreference: "low-power" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1.5 : 2));
+  // If the browser reclaims this context, stop drawing rather than throw every frame.
+  let lost = false;
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    lost = true;
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    lost = false;
+    wake();
+  });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
 
@@ -49,7 +61,7 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
   turn.rotation.y = -0.7; // three-quarter front view
   function draw(now) {
     frame = 0;
-    if (!visible || document.hidden || paused()) return;
+    if (!visible || document.hidden || paused() || lost) return;
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     turn.rotation.y += dt * 0.55;
@@ -57,6 +69,7 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
     frame = requestAnimationFrame(draw);
   }
   function wake() {
+    if (lost) return;
     if (reducedMotion) {
       renderer.render(scene, camera);
       return;

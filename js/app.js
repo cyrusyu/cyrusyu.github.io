@@ -334,11 +334,16 @@ function initGame(world, lenis) {
   const play = $("[data-play]");
   const cameo = (id) => climb.find((job) => job.id === id)?.cameo;
   const models = { lfa: cameo("toyota"), model3: cameo("tesla-project-management") };
-  if (!models.lfa || !models.model3) return;
+  if (!models.lfa || !models.model3 || !world.play) return;
   card.hidden = false;
+  const status = $("[data-arcade-status]");
   let game = null;
   let turntable = null;
-  const load = () => (game ??= import("./game/race.js"));
+  // A failed download is retried on the next tap rather than remembered.
+  const load = () => (game ??= import("./game/race.js").catch((error) => {
+    game = null;
+    throw error;
+  }));
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     load().catch(() => {});
@@ -348,13 +353,14 @@ function initGame(world, lenis) {
         reducedMotion,
         paused: () => document.documentElement.classList.contains("is-playing"),
       });
-    }).catch(() => {});
+    }).catch((error) => console.warn("Summit Run preview unavailable.", error));
     observer.disconnect();
   }, { rootMargin: "100% 0px" });
   observer.observe(card);
   $("[data-arcade-preview]").addEventListener("click", () => play.click());
   play.addEventListener("click", async () => {
     play.disabled = true;
+    status.textContent = "";
     try {
       const { startGame } = await load();
       play.disabled = false; // so focus can return to it when the game closes
@@ -362,6 +368,7 @@ function initGame(world, lenis) {
       turntable?.wake();
     } catch (error) {
       play.disabled = false;
+      status.textContent = "The race couldn't start. Check your connection and try again.";
       console.error("Summit Run failed to start.", error);
     }
   });

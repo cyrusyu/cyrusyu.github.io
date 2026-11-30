@@ -20,6 +20,8 @@ Then open http://localhost:8000. Add `?debug` to expose `window.__world` for tun
 - **Jobs:** `data/jobs.js`. Stops are sorted by start date. An optional `cameo` parks a 3D model beside the
   road at that stop; stops without one get a basecamp flying the company logo.
 - **Projects:** `data/projects.js` (schema at the top), with photos in `assets/projects/<id>/`.
+- **Releasing:** bump the `?v=` date in `index.html` (stylesheets, import map, `app.js`) on every deploy, so
+  browsers never mix new files with older cached ones. A new `.js` file needs its own import map entry.
 - **Models:** compress new `.glb` files before adding them, for example with
   `npx @gltf-transform/cli optimize in.glb out.glb --compress meshopt --texture-compress webp`.
 

@@ -282,7 +282,7 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
   const { scene, camera, car, thrusters, carScale } = play;
   const touch = window.matchMedia("(pointer: coarse)").matches;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  await css("css/game.css");
+  await css(`css/game.css${new URL(import.meta.url).search}`); // same release version as this module
 
   // ---------- Track, road and course ----------
   const track = buildTrack(play);
