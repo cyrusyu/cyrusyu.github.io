@@ -337,19 +337,29 @@ function initGame(world, lenis) {
   if (!models.lfa || !models.model3) return;
   card.hidden = false;
   let game = null;
+  let turntable = null;
   const load = () => (game ??= import("./game/race.js"));
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     load().catch(() => {});
+    // The spinning Miata preview: its own small renderer, drawing only while on screen.
+    import("./ui/turntable.js").then(({ createTurntable }) => {
+      turntable = createTurntable($("[data-arcade-preview]"), world.play.car.object, {
+        reducedMotion,
+        paused: () => document.documentElement.classList.contains("is-playing"),
+      });
+    }).catch(() => {});
     observer.disconnect();
   }, { rootMargin: "100% 0px" });
   observer.observe(card);
+  $("[data-arcade-preview]").addEventListener("click", () => play.click());
   play.addEventListener("click", async () => {
     play.disabled = true;
     try {
       const { startGame } = await load();
       play.disabled = false; // so focus can return to it when the game closes
       await startGame({ world, lenis, stops: climb.slice(0, roadStops), models, returnFocus: play });
+      turntable?.wake();
     } catch (error) {
       play.disabled = false;
       console.error("Summit Run failed to start.", error);

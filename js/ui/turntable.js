@@ -1,0 +1,90 @@
+import * as THREE from "three";
+
+/**
+ * A small spinning-Miata preview for the Summit Run card. It borrows the already-loaded
+ * car (a clone shares its geometry and materials, so nothing new is downloaded) and draws
+ * it with its own little renderer, only while the card is on screen and the page visible.
+ * With reduced motion it shows one still three-quarter view.
+ *
+ * @param {HTMLCanvasElement} canvas
+ * @param {THREE.Object3D} car  The world's car object (any pose; the clone is reset).
+ * @param {{ reducedMotion?: boolean, paused?: () => boolean }} [options]
+ */
+export function createTurntable(canvas, car, { reducedMotion = false, paused = () => false } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight("#dcebff", "#f4f8fc", 1.6));
+  const sun = new THREE.DirectionalLight("#fff1dc", 2.6);
+  sun.position.set(4, 6, 3);
+  scene.add(sun);
+
+  const model = car.clone();
+  model.position.set(0, 0, 0);
+  model.quaternion.identity();
+  model.scale.setScalar(1);
+  const turn = new THREE.Group();
+  turn.add(model);
+  scene.add(turn);
+
+  const camera = new THREE.PerspectiveCamera(26, 2, 0.1, 50);
+  camera.position.set(0, 2.1, 7.6);
+  camera.lookAt(0, 0.45, 0);
+
+  function resize() {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
+
+  let visible = false;
+  let frame = 0;
+  let last = 0;
+  turn.rotation.y = -0.7; // three-quarter front view
+  function draw(now) {
+    frame = 0;
+    if (!visible || document.hidden || paused()) return;
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
+    turn.rotation.y += dt * 0.55;
+    renderer.render(scene, camera);
+    frame = requestAnimationFrame(draw);
+  }
+  function wake() {
+    if (reducedMotion) {
+      renderer.render(scene, camera);
+      return;
+    }
+    if (!frame) {
+      last = 0;
+      frame = requestAnimationFrame(draw);
+    }
+  }
+
+  const observer = new IntersectionObserver((entries) => {
+    visible = entries.some((entry) => entry.isIntersecting);
+    if (visible) wake();
+  });
+  observer.observe(canvas);
+  const onVisibility = () => {
+    if (!document.hidden && visible) wake();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  const onResize = () => {
+    resize();
+    if (reducedMotion && visible) renderer.render(scene, camera);
+  };
+  window.addEventListener("resize", onResize);
+  resize();
+
+  return {
+    /** Starts drawing again after a pause (e.g. when the game closes). */
+    wake: () => visible && wake(),
+  };
+}
