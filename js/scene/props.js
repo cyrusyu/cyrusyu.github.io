@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { mergeStatic } from "./merge.js";
 
 /**
  * Loads a cameo model (compressed with meshopt + WebP) and normalises it:
@@ -12,7 +13,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 export async function loadProp({ url, length, height, scale = 1 }) {
   const gltf = await loader.loadAsync(url);
-  const model = gltf.scene;
+  const model = mergeStatic(gltf.scene); // a few draw calls instead of dozens
   model.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true;

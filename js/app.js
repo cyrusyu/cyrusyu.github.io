@@ -192,7 +192,7 @@ function sectionReveals() {
   });
   // Animate the wrappers, not the pills: the pills have their own CSS transform
   // transition (hover lift), which fights a GSAP transform and can leave them offset.
-  gsap.from(".contact__email, .contact__links", {
+  gsap.from(".contact__email, .contact__links, .arcade", {
     y: 40,
     autoAlpha: 0,
     duration: 1,

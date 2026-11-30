@@ -1079,6 +1079,8 @@ export async function createWorld({
   const routeProbe = new THREE.Vector3();
   const placed = []; // { name, station, centre }, for ?debug
   const keepOuts = []; // each base's ground footprint and trees, which a game road must stay off
+  const anchors = []; // each cameo's model or camp, hidden when too far away to make out
+  const CAMEO_RANGE = 1800; // metres: beyond this a cameo is a few pixels, not worth its draw calls
   let rocket = null; // { base, height, radius } once the Electron stands at the summit
   let swap = null; // { before, after }: the return stop's cameo changes once the car has flown back
   const camps = [];
@@ -1268,6 +1270,7 @@ export async function createWorld({
     anchor.position.set(spot.centre.x, base, spot.centre.z);
     anchor.rotation.y = Math.atan2(spot.axis.x, spot.axis.z);
     scene.add(anchor);
+    anchors.push(anchor);
     if (upright) {
       anchor.add(launchPadKit(halfWidth, size.y));
       rocket = { base: anchor.position.clone(), height: size.y, radius: halfWidth };
@@ -1397,6 +1400,7 @@ export async function createWorld({
   const ventDir = new THREE.Vector3();
   /** Per frame: the swap at the return stop, flags in the wind, and the rocket's cold vapour. */
   function updateCameos(dt, reducedMotion) {
+    for (const anchor of anchors) anchor.visible = anchor.position.distanceToSquared(camera.position) < CAMEO_RANGE ** 2;
     if (swap) {
       const late = flown >= 0.5;
       if (swap.after.visible !== late) {
@@ -1407,10 +1411,10 @@ export async function createWorld({
     }
     if (reducedMotion) return;
     for (const camp of camps) {
-      if (camp.at.distanceToSquared(camera.position) < 2500 ** 2) camp.update(clock);
+      if (camp.at.distanceToSquared(camera.position) < CAMEO_RANGE ** 2) camp.update(clock);
     }
     // Electron on the pad vents liquid-oxygen boil-off: thin white wisps from the upper stage.
-    if (rocket && rocket.base.distanceToSquared(camera.position) < 3000 ** 2) {
+    if (rocket && rocket.base.distanceToSquared(camera.position) < CAMEO_RANGE ** 2) {
       ventClock += dt;
       if (ventClock > 0.11) {
         ventClock = 0;

@@ -3,6 +3,7 @@
 // at ground level centred on the footprint, +Z forward, +Y up. Three.js r170.
 import * as THREE from "three";
 import { createContactShadow } from "./base.js";
+import { mergeStatic } from "./merge.js";
 
 const TENT_W = 7, TENT_H = 5, TENT_D = 6;
 const POLE_X = 6.2;          // in tent-local space (tent centred at x = 0)
@@ -195,6 +196,8 @@ export function createBasecamp({ logoUrl, accent = "#ff5a1f" }) {
       o.receiveShadow = true;
     }
   });
+  // Stones, logs, crates and skis draw as one mesh per material; the fire and flag keep moving.
+  mergeStatic(inner, (o) => o === flames || o === bannerGroup);
 
   // Centre footprint on origin, sit on ground.
   inner.updateMatrixWorld(true);

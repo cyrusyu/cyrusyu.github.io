@@ -46,7 +46,8 @@
   <link rel="preload" href="assets/terrain/terrain.png" as="fetch" crossorigin>
 
 
-  <script type="module" src="js/app.js"></script>
+  <!-- If the app can't load (a dropped connection), drop the loader so the page itself still reads. -->
+  <script type="module" src="js/app.js" onerror="document.body.classList.remove('is-loading');document.querySelector('[data-loader]')?.remove()"></script>
 </head>
 <body class="is-loading">
   <a class="skip-link" href="#experience">Skip to experience</a>
@@ -150,24 +151,28 @@
     </section>
 
     <section class="contact" id="contact" aria-labelledby="contact-title">
-      <div class="arcade glass" data-arcade hidden>
+      <div class="contact__main">
+        <p class="kicker">Summit register</p>
+        <h2 id="contact-title" class="contact__title" data-split>Let's build something.</h2>
+        <button class="contact__email" type="button" data-copy-email="cyrusyu73@gmail.com" aria-describedby="copy-status">
+          <span class="contact__email-text">cyrusyu73@gmail.com</span>
+          <span class="contact__email-action" data-copy-label>Copy</span>
+        </button>
+        <p class="contact__hint"><span id="copy-status" role="status" aria-live="polite" data-copy-status>Click to copy</span> · <a href="mailto:cyrusyu73@gmail.com">or open your mail app ↗</a></p>
+        <div class="contact__links">
+          <a class="pill glass" href="https://www.linkedin.com/in/cyrusyu" target="_blank" rel="noopener">LinkedIn ↗</a>
+          <a class="pill glass" href="https://drive.google.com/file/d/1vAG5_Tia54t-5rqye3gPlnfsSHu3M4p9/view?usp=sharing" target="_blank" rel="noopener">Portfolio PDF ↗</a>
+        </div>
+      </div>
+      <aside class="arcade glass" data-arcade aria-labelledby="arcade-title" hidden>
         <canvas class="arcade__preview" data-arcade-preview aria-hidden="true"></canvas>
-        <p class="kicker">Arcade</p>
-        <p class="arcade__title">Summit Run</p>
-        <p class="arcade__text">Race the Miata to the summit against an LFA or a Model 3.</p>
-        <button class="arcade__play" type="button" data-play>Play</button>
-      </div>
-      <p class="kicker">Summit register</p>
-      <h2 id="contact-title" class="contact__title" data-split>Let's build something.</h2>
-      <button class="contact__email" type="button" data-copy-email="cyrusyu73@gmail.com" aria-describedby="copy-status">
-        <span class="contact__email-text">cyrusyu73@gmail.com</span>
-        <span class="contact__email-action" data-copy-label>Copy</span>
-      </button>
-      <p class="contact__hint"><span id="copy-status" role="status" aria-live="polite" data-copy-status>Click to copy</span> · <a href="mailto:cyrusyu73@gmail.com">or open your mail app ↗</a></p>
-      <div class="contact__links">
-        <a class="pill glass" href="https://www.linkedin.com/in/cyrusyu" target="_blank" rel="noopener">LinkedIn ↗</a>
-        <a class="pill glass" href="https://drive.google.com/file/d/1vAG5_Tia54t-5rqye3gPlnfsSHu3M4p9/view?usp=sharing" target="_blank" rel="noopener">Portfolio PDF ↗</a>
-      </div>
+        <div class="arcade__body">
+          <p class="kicker">Bonus round</p>
+          <h3 id="arcade-title" class="arcade__title">Summit Run</h3>
+          <p class="arcade__text">Race the Miata to the summit against an LFA and a Model 3.</p>
+          <button class="arcade__play" type="button" data-play>Play <span aria-hidden="true">→</span></button>
+        </div>
+      </aside>
     </section>
   </main>
 

@@ -386,11 +386,14 @@ main section > * { pointer-events: auto; }
 .lightbox.has-many .lightbox__nav { visibility: visible; }
 
 /* ---------- Contact ---------- */
+/* The last screen: the contact block, and the Summit Run card beside it (under it on narrow screens). */
 .contact {
   min-height: 100vh; min-height: 100svh;
-  display: flex; flex-direction: column; justify-content: flex-end;
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; align-content: flex-end;
+  gap: 28px clamp(28px, 4vw, 64px);
   padding: 24vh var(--pad) max(40px, 6vh);
 }
+.contact__main { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; }
 .contact__title {
   margin-top: 14px;
   font-size: min(clamp(3rem, 9vw, 8.5rem), 15vh); font-weight: 800; line-height: 0.92; letter-spacing: -0.06em; color: #fff;
@@ -417,7 +420,8 @@ main section > * { pointer-events: auto; }
 }
 .contact__email.is-copied .contact__email-action { background: var(--accent); }
 .contact__hint { margin-top: 10px; font-size: 0.85rem; color: var(--ink-2); }
-.contact__hint a { color: var(--ink); text-underline-offset: 3px; }.contact__links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: min(28px, 4vh); }
+.contact__hint a { color: var(--ink); text-underline-offset: 3px; }
+.contact__links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: min(28px, 4vh); }
 /* Short screens (phones in landscape): tighten the stacked sections so nothing falls off. */
 @media (max-height: 520px) {
   .contact { padding-top: calc(var(--header-h) + 12px); padding-bottom: 20px; }
@@ -431,25 +435,38 @@ main section > * { pointer-events: auto; }
   .stage__head .kicker, .roles__head .kicker { display: none; }
   .stage__title, .roles__heading { font-size: 1.8rem; margin-top: 0; }
 }
+/* Summit Run card: a lit stage with the spinning Miata, then the pitch and Play. */
 .arcade {
-  align-self: flex-end; margin-bottom: auto;
-  width: min(320px, 100%); padding: 18px 20px; border-radius: 20px;
+  flex: 0 1 360px; min-width: 0; overflow: hidden; border-radius: 24px;
+  box-shadow: 0 24px 60px -28px rgba(11, 26, 42, 0.45);
 }
 .arcade[hidden] { display: none; }
 .arcade__preview {
-  display: block; width: 100%; height: 132px; margin: -4px 0 8px; cursor: pointer;
-  border-radius: 14px; background: radial-gradient(ellipse at 50% 70%, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 70%);
+  display: block; width: 100%; height: 180px; cursor: pointer;
+  background:
+    radial-gradient(ellipse 60% 26% at 50% 80%, rgba(11, 26, 42, 0.18), transparent 70%),
+    radial-gradient(ellipse 80% 70% at 50% 30%, rgba(255, 90, 31, 0.16), transparent 70%),
+    linear-gradient(180deg, #dbe8f5, #f4f8fc 72%);
+  border-bottom: 1px solid var(--frost-line);
 }
-.arcade__title { margin-top: 6px; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
-.arcade__text { margin-top: 6px; font-size: 0.92rem; color: var(--ink-2); }
+.arcade__body { padding: 18px 22px 22px; }
+.arcade__title { margin-top: 8px; font-size: 1.9rem; font-weight: 800; letter-spacing: -0.045em; line-height: 1; }
+.arcade__text { margin-top: 8px; font-size: 0.94rem; color: var(--ink-2); }
 .arcade__play {
-  margin-top: 14px; padding: 12px 22px; border: 0; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px;
+  margin-top: 16px; padding: 13px 22px; border: 0; border-radius: 999px; cursor: pointer;
   background: var(--accent); color: #fff; font: 700 0.95rem/1 var(--sans);
-  transition: transform 0.4s var(--ease-out);
+  box-shadow: 0 10px 24px -10px rgba(255, 90, 31, 0.7);
+  transition: transform 0.4s var(--ease-out), box-shadow 0.4s var(--ease-out);
 }
-.arcade__play:hover { transform: translateY(-2px); }
+.arcade__play span { transition: transform 0.4s var(--ease-out); }
+.arcade__play:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -10px rgba(255, 90, 31, 0.8); }
+.arcade__play:hover span { transform: translateX(3px); }
 .arcade__play:disabled { opacity: 0.6; cursor: progress; }
-@media (max-width: 640px) { .arcade { align-self: stretch; width: auto; } }
+@media (max-width: 760px) {
+  .arcade { flex-basis: 100%; }
+  .arcade__preview { height: 160px; }
+}
 .pill { display: inline-flex; padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 0.92rem; text-decoration: none; transition: transform 0.4s var(--ease-out); }
 .pill:hover { transform: translateY(-2px); }
 /* ---------- Fallback without WebGL ---------- */

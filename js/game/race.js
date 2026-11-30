@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 /**
- * Summit Run: race the Miata up the mountain road against a rival.
+ * Summit Run: race the Miata up the mountain road against a Lexus LFA and a Tesla Model 3.
  *
  * Runs inside the page's 3D world (same renderer, terrain and car), so starting it costs
  * only this module. The track follows the route the page's tour drives. Throttle is
@@ -34,9 +34,10 @@ const TUNING = {
   orbValue: 0.2,
 };
 
+/** Both rivals race every time. */
 export const RIVALS = {
-  lfa: { name: "Lexus LFA", short: "LFA", top: 96, grip: 1.04, flip: false },
-  model3: { name: "Tesla Model 3", short: "Model 3", top: 86, grip: 0.96, flip: false, ludicrous: true },
+  lfa: { name: "Lexus LFA", short: "LFA", blurb: "Quick and planted through the bends", top: 96, grip: 1.04, flip: false },
+  model3: { name: "Tesla Model 3", short: "Model 3", blurb: "Slower in the turns, but watch for Ludicrous mode", top: 88, grip: 0.96, flip: true, ludicrous: true }, // its model faces -Z
 };
 
 const css = (href) => new Promise((resolve) => {
@@ -404,8 +405,8 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
   const clock = el("div", "game__clock", "0:00.00");
   const progress = el("div", "game__progress");
   const meYou = el("span", "game__dot game__dot--you");
-  const meRival = el("span", "game__dot game__dot--rival");
-  progress.append(meRival, meYou);
+  const rivalDots = Object.fromEntries(Object.keys(RIVALS).map((key) => [key, el("span", `game__dot game__dot--${key}`)]));
+  progress.append(...Object.values(rivalDots), meYou);
   stops.forEach((_, i) => {
     const tick = el("span", "game__tick");
     tick.style.left = `${(play.stations[i] * track.length / finish) * 100}%`;
@@ -499,20 +500,22 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
 
   // ---------- Race state ----------
   let state = "menu"; // menu | countdown | racing | paused | finished
-  let rivalKey = "lfa";
-  let rival = null;
   let time = 0;
   let countdown = 0;
   let shake = 0;
   let toastTime = 0;
   let nextCheckpoint = 0;
   let puff = 0;
-  let rivalFinish = null;
   let playerFinish = null;
   let recordChecked = false;
   let newRecord = false;
-  const you = { s: START, x: 5, v: 0, vx: 0, boost: 0, boosting: 0, hit: 0, slide: 0 };
-  const them = { s: START, x: -5, v: 0, boosting: 0, ludicrousIn: 8, lane: -5 };
+  // The grid: both rivals start a car length ahead, so the race opens with a chase.
+  const GRID = { you: { s: START, x: 0 }, lfa: { s: START + 16, x: -6.5 }, model3: { s: START + 16, x: 6.5 } };
+  const you = { s: START, x: 0, v: 0, vx: 0, boost: 0, boosting: 0, hit: 0, slide: 0 };
+  const rivals = Object.entries(RIVALS).map(([key, info]) => ({
+    key, info, object: null, size: new THREE.Vector3(5, 4, 13),
+    s: 0, x: 0, v: 0, boosting: 0, ludicrousIn: 0, lane: 0, finish: null,
+  }));
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   const look = new THREE.Vector3();
@@ -520,19 +523,19 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
   const nozzle = new THREE.Vector3();
   const puffDir = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
-  const rivalSize = new THREE.Vector3();
   let cameraReady = false;
 
-  const best = (key) => {
+  const BEST_KEY = "summit-run:best";
+  const best = () => {
     try {
-      return Number(localStorage.getItem(`summit-run:${key}`)) || null;
+      return Number(localStorage.getItem(BEST_KEY)) || null;
     } catch {
       return null;
     }
   };
-  const saveBest = (key, value) => {
+  const saveBest = (value) => {
     try {
-      localStorage.setItem(`summit-run:${key}`, String(value));
+      localStorage.setItem(BEST_KEY, String(value));
     } catch {
       /* private mode: no saved times */
     }
@@ -544,26 +547,29 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     toastTime = 1.8;
   }
 
-  async function setRival(key) {
-    rivalKey = key;
-    if (rival) course.remove(rival);
-    rival = await play.vehicle(models[key]);
-    rivalSize.copy(rival.userData.size ?? new THREE.Vector3(5, 4, 13));
-    course.add(rival);
-  }
+  let rivalsLoaded = null;
+  /** Borrows both rivals' models from the page's cameos (shared geometry, nothing new to download). */
+  const loadRivals = () => (rivalsLoaded ??= Promise.all(rivals.map(async (rival) => {
+    rival.object = await play.vehicle(models[rival.key]);
+    if (rival.object.userData.size) rival.size.copy(rival.object.userData.size);
+    course.add(rival.object);
+  })));
 
   function reset() {
-    Object.assign(you, { s: START, x: 5, v: 0, vx: 0, boost: 0, boosting: 0, hit: 0, slide: 0 });
-    Object.assign(them, { s: START, x: -5, v: 0, boosting: 0, ludicrousIn: 8, lane: -5 });
+    Object.assign(you, { ...GRID.you, v: 0, vx: 0, boost: 0, boosting: 0, hit: 0, slide: 0 });
+    for (const rival of rivals) {
+      Object.assign(rival, { ...GRID[rival.key], v: 0, boosting: 0, ludicrousIn: 6 + Math.random() * 4, finish: null });
+      rival.lane = rival.x;
+    }
     for (const orb of orbs) orb.taken = false;
     time = 0;
     nextCheckpoint = 0;
-    rivalFinish = null;
     playerFinish = null;
     recordChecked = false;
     newRecord = false;
     cameraReady = false;
   }
+  reset();
 
   // ---------- Screens ----------
   function menu() {
@@ -574,21 +580,15 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     controls.classList.remove("is-on");
     panel.append(el("p", "kicker", "Arcade · Route 01"), el("h2", "game__title", "Summit Run"));
     panel.append(el("p", "game__lede", "Race the Miata from the trailhead to the summit, past every stop on the trail. Brake for the hairpins, dodge the boulders, grab orange orbs to charge the thrusters."));
-    const choices = el("div", "game__choices");
-    for (const [key, info] of Object.entries(RIVALS)) {
-      const choice = el("button", "game__choice", "");
-      choice.type = "button";
-      choice.append(el("strong", "", `vs ${info.name}`), el("span", "", key === "lfa" ? "Hard: quick and planted" : "Easier, but watch for Ludicrous mode"));
-      const record = best(key);
-      if (record) choice.append(el("span", "game__record", `Best ${formatTime(record)}`));
-      choice.classList.toggle("is-selected", key === rivalKey);
-      choice.addEventListener("click", () => {
-        rivalKey = key;
-        panel.querySelectorAll(".game__choice").forEach((c) => c.classList.toggle("is-selected", c === choice));
-      });
-      choices.append(choice);
+    const field = el("ul", "game__field");
+    for (const rival of rivals) {
+      const entry = el("li", "game__rival");
+      entry.append(el("span", `game__swatch game__swatch--${rival.key}`), el("strong", "", rival.info.name), el("span", "", rival.info.blurb));
+      field.append(entry);
     }
-    panel.append(choices);
+    panel.append(field);
+    const record = best();
+    if (record) panel.append(el("p", "game__record", `Your best: ${formatTime(record)}`));
     panel.append(el("p", "game__keys", touch
       ? "Hold ◀ ▶ to steer · Brake for hairpins · Boost when charged"
       : "← → or A D to steer · ↓ or S to brake · Space to boost · Esc to pause"));
@@ -598,7 +598,7 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     go.dataset.primary = "";
     go.addEventListener("click", async () => {
       go.disabled = true;
-      await setRival(rivalKey);
+      await loadRivals();
       begin();
     });
     const leave = el("button", "game__secondary", "Back to site");
@@ -644,39 +644,47 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     }
   }
 
+  const ORDINALS = ["1st", "2nd", "3rd"];
+  /** Your position: rivals that finished before you, or (while racing) are further up the road. */
+  function rank() {
+    return 1 + rivals.filter((r) => (playerFinish !== null
+      ? r.finish !== null && r.finish < playerFinish
+      : r.finish !== null || r.s > you.s)).length;
+  }
+
   function results() {
     state = "finished";
-    const won = playerFinish !== null && (rivalFinish === null || playerFinish <= rivalFinish);
+    const position = rank();
     if (!recordChecked) {
-      const previous = best(rivalKey);
+      const previous = best();
       newRecord = !previous || playerFinish < previous;
-      if (newRecord) saveBest(rivalKey, playerFinish);
+      if (newRecord) saveBest(playerFinish);
       recordChecked = true;
     }
-    const record = best(rivalKey);
-    const isBest = newRecord;
+    const winner = position === 1 ? null : rivals.filter((r) => r.finish !== null).sort((a, b) => a.finish - b.finish)[0];
     panel.replaceChildren();
-    panel.append(el("p", "kicker", won ? "Summit reached first" : `${RIVALS[rivalKey].name} got there first`));
-    panel.append(el("h2", "game__title", won ? "You win!" : "So close."));
-    const stats = el("dl", "game__stats");
-    const row = (label, value) => stats.append(el("dt", "", label), el("dd", "", value));
-    row("Your time", formatTime(playerFinish));
-    if (rivalFinish !== null) row(RIVALS[rivalKey].short, formatTime(rivalFinish));
-    else row(RIVALS[rivalKey].short, "still climbing");
-    row("Best", isBest ? `${formatTime(playerFinish)} · new record` : formatTime(record));
-    panel.append(stats);
+    panel.append(el("p", "kicker", winner ? `The ${winner.info.short} got there first` : "Summit reached first"));
+    panel.append(el("h2", "game__title", position === 1 ? "You win!" : `${ORDINALS[position - 1]} place`));
+    // Finishing order: finished cars by time, then anyone still climbing by distance.
+    const field = [{ name: "You (Miata)", finish: playerFinish, s: finish, you: true }, ...rivals.map((r) => ({ name: r.info.name, finish: r.finish, s: r.s }))]
+      .sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.s - a.s);
+    const standings = el("ol", "game__standings");
+    for (const car of field) {
+      const item = el("li", car.you ? "is-you" : "");
+      item.append(el("span", "", car.name), el("span", "game__time", car.finish !== null ? formatTime(car.finish) : "still climbing"));
+      standings.append(item);
+    }
+    panel.append(standings);
+    panel.append(el("p", "game__record", newRecord ? `New best: ${formatTime(playerFinish)}` : `Your best: ${formatTime(best())}`));
     const actions = el("div", "game__actions");
     const again = el("button", "game__primary", "Race again");
     again.type = "button";
     again.dataset.primary = "";
     again.addEventListener("click", begin);
-    const change = el("button", "game__secondary", "Change rival");
-    change.type = "button";
-    change.addEventListener("click", menu);
     const leave = el("button", "game__secondary", "Back to site");
     leave.type = "button";
     leave.addEventListener("click", exit);
-    actions.append(again, change, leave);
+    actions.append(again, leave);
     panel.append(actions);
     panel.hidden = false;
     controls.classList.remove("is-on");
@@ -740,59 +748,59 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     return { scraping };
   }
 
-  function rivalDrive(dt) {
-    const info = RIVALS[rivalKey];
-    track.sample(them.s, pose);
+  function rivalDrive(rival, dt) {
+    const { info } = rival;
+    track.sample(rival.s, pose);
     // Corner speed: what the grip allows on the tightest bend ahead.
-    const bend = track.tightest(them.s, Math.max(40, them.v * 1.2));
+    const bend = track.tightest(rival.s, Math.max(40, rival.v * 1.2));
     const cornerLimit = bend > 1e-4 ? Math.sqrt((TUNING.grip * info.grip) / bend) * 0.97 : Infinity;
-    // Stay in the race: a little faster when far behind, a little slower when far ahead.
-    const gap = you.s - them.s;
+    // Stay in the race: a little faster when far behind you, a little slower when far ahead.
+    const gap = you.s - rival.s;
     const pace = Math.min(1.18, Math.max(0.9, 1 + gap / 1600));
-    them.boosting = Math.max(0, them.boosting - dt);
+    rival.boosting = Math.max(0, rival.boosting - dt);
     if (info.ludicrous) {
-      them.ludicrousIn -= dt;
-      if (them.ludicrousIn <= 0 && bend < 0.004) {
-        them.boosting = 1.6;
-        them.ludicrousIn = 12 + Math.random() * 8;
-        if (Math.abs(gap) < 250) showToast("Ludicrous mode!");
+      rival.ludicrousIn -= dt;
+      if (rival.ludicrousIn <= 0 && bend < 0.004) {
+        rival.boosting = 1.6;
+        rival.ludicrousIn = 12 + Math.random() * 8;
+        if (Math.abs(gap) < 250 && state === "racing") showToast("Ludicrous mode!");
       }
     }
-    const top = (them.boosting > 0 ? 128 : info.top) * pace;
+    const top = (rival.boosting > 0 ? 128 : info.top) * pace;
     const target = Math.min(top, cornerLimit);
-    them.v += Math.max(-60 * dt, Math.min(22 * dt, target - them.v));
-    them.s += them.v * dt;
-    // Lane: dodge boulders in the next stretch, otherwise drift back toward its line.
-    let lane = them.lane;
-    const blockers = rocks.filter((r) => r.s > them.s - 4 && r.s < them.s + 90);
+    rival.v += Math.max(-60 * dt, Math.min(22 * dt, target - rival.v));
+    rival.s += rival.v * dt;
+    // Lane: dodge boulders in the next stretch, otherwise hold its line.
+    let lane = rival.lane;
+    const blockers = rocks.filter((r) => r.s > rival.s - 4 && r.s < rival.s + 90);
     if (blockers.length) {
       const options = [-7, -3.5, 0, 3.5, 7].filter((x) => x < pose.left - CAR_HALF_WIDTH && x > -(pose.right - CAR_HALF_WIDTH));
-      let bestLane = lane;
       let bestCost = Infinity;
       for (const x of options) {
-        const cost = blockers.reduce((c, r) => c + (Math.abs(r.x - x) < r.r + CAR_HALF_WIDTH + 1 ? 100 : 0), 0) + Math.abs(x - them.x) * 0.3;
-        if (cost < bestCost) [bestCost, bestLane] = [cost, x];
+        const cost = blockers.reduce((c, r) => c + (Math.abs(r.x - x) < r.r + CAR_HALF_WIDTH + 1 ? 100 : 0), 0) + Math.abs(x - rival.x) * 0.3;
+        if (cost < bestCost) [bestCost, lane] = [cost, x];
       }
-      lane = bestLane;
-    } else {
-      lane = them.lane;
     }
     const clampLane = Math.min(pose.left - CAR_HALF_WIDTH, Math.max(-(pose.right - CAR_HALF_WIDTH), lane));
-    them.x += Math.max(-14 * dt, Math.min(14 * dt, clampLane - them.x));
+    rival.x += Math.max(-14 * dt, Math.min(14 * dt, clampLane - rival.x));
   }
 
-  /** Bumping: push the two cars apart sideways, the one hit from behind loses a little speed. */
-  function contact() {
-    const ds = you.s - them.s;
-    const dx = you.x - them.x;
+  /** Bumping: push two cars apart sideways; the one that ran into the other loses a little speed. */
+  function bump(a, b) {
+    const ds = a.s - b.s;
+    const dx = a.x - b.x;
     if (Math.abs(ds) < CAR_HALF_LENGTH * 2 - 1 && Math.abs(dx) < CAR_HALF_WIDTH * 2) {
       const push = (CAR_HALF_WIDTH * 2 - Math.abs(dx)) / 2;
       const side = dx >= 0 ? 1 : -1;
-      you.x += side * push;
-      them.x -= side * push;
-      if (ds < 0) you.v *= 0.97;
-      else them.v *= 0.97;
+      a.x += side * push;
+      b.x -= side * push;
+      if (ds < 0) a.v *= 0.97;
+      else b.v *= 0.97;
     }
+  }
+  function contact() {
+    const cars = [you, ...rivals];
+    for (let i = 0; i < cars.length; i += 1) for (let j = i + 1; j < cars.length; j += 1) bump(cars[i], cars[j]);
   }
 
   // ---------- Drawing ----------
@@ -813,7 +821,9 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     const yaw = Math.atan2(you.vx, Math.max(20, you.v)) * 0.9 + Math.sign(track.sample(you.s, pose).curve) * Math.min(0.35, you.slide * 0.004);
     const carAt = placeVehicle(car.object, you.s, you.x, yaw, 1.14 * carScale, 0.72 * carScale, false);
     car.roll((you.v * dt) / carScale);
-    if (rival) placeVehicle(rival, them.s, them.x, 0, rivalSize.z * 0.32, rivalSize.x * 0.4, RIVALS[rivalKey].flip);
+    for (const rival of rivals) {
+      if (rival.object) placeVehicle(rival.object, rival.s, rival.x, 0, rival.size.z * 0.32, rival.size.x * 0.4, rival.info.flip);
+    }
 
     // Thruster puffs while boosting, snow spray while sliding or scraping.
     puff += dt;
@@ -882,11 +892,12 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     boostFill.style.transform = `scaleX(${you.boost})`;
     boostBar.classList.toggle("is-ready", you.boost >= TUNING.boostCost - 1e-6);
     boostBar.classList.toggle("is-firing", you.boosting > 0);
-    const ahead = you.s >= them.s || playerFinish !== null && (rivalFinish === null || playerFinish <= rivalFinish);
-    place.textContent = ahead ? "1st" : "2nd";
-    place.classList.toggle("is-behind", !ahead);
+    pause.hidden = state !== "racing";
+    const position = rank();
+    place.textContent = ORDINALS[position - 1];
+    place.classList.toggle("is-behind", position > 1);
     meYou.style.left = `${Math.min(1, you.s / finish) * 100}%`;
-    meRival.style.left = `${Math.min(1, them.s / finish) * 100}%`;
+    for (const rival of rivals) rivalDots[rival.key].style.left = `${Math.min(1, rival.s / finish) * 100}%`;
   }
 
   // ---------- Frame ----------
@@ -907,16 +918,17 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
         }
         time += dt;
         ({ scraping } = drive(dt));
-        if (playerFinish === null || rivalFinish === null) rivalDrive(dt);
+        for (const rival of rivals) if (rival.finish === null) rivalDrive(rival, dt);
         contact();
         // Checkpoints: the stops on the trail.
         while (nextCheckpoint < stops.length && you.s >= play.stations[nextCheckpoint] * track.length) {
           showToast(`Checkpoint ${nextCheckpoint + 1}/${stops.length} · ${stops[nextCheckpoint].company}`);
           nextCheckpoint += 1;
         }
-        if (rivalFinish === null && them.s >= finish) {
-          rivalFinish = time;
-          showToast(`The ${RIVALS[rivalKey].short} reached the summit!`);
+        for (const rival of rivals) {
+          if (rival.finish !== null || rival.s < finish) continue;
+          rival.finish = time;
+          showToast(`The ${rival.info.short} reached the summit!`);
         }
         if (you.s >= finish) {
           playerFinish = time;
@@ -924,19 +936,23 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
           results();
         }
       } else if (state === "finished") {
-        // Coast to a stop past the line; the rival keeps going until it finishes too.
+        // Coast to a stop past the line; the rivals keep going until they finish too.
         you.v = Math.max(0, you.v - 40 * dt);
         you.s = Math.min(track.length - 4, you.s + you.v * dt);
-        if (rivalFinish === null) {
-          time += dt;
-          rivalDrive(dt);
-          if (them.s >= finish) {
-            rivalFinish = time;
-            results(); // fill in the rival's time
+        if (rivals.some((r) => r.finish === null)) time += dt;
+        for (const rival of rivals) {
+          if (rival.finish === null) {
+            rivalDrive(rival, dt);
+            if (rival.s >= finish) {
+              rival.finish = time;
+              results(); // fill in its time
+            }
+          } else {
+            rival.v = Math.max(0, rival.v - 40 * dt);
+            rival.s += rival.v * dt;
           }
+          rival.s = Math.min(track.length - 4, rival.s);
         }
-        them.v = them.s >= track.length - 4 ? 0 : them.v;
-        them.s = Math.min(track.length - 4, them.s);
       }
       if (toastTime > 0) {
         toastTime -= dt;
@@ -972,9 +988,10 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
 
   play.start(game);
   menu();
+  loadRivals(); // onto the grid behind the menu
   // ?debug: expose the race for scripted test drives, like window.__world.
   if (new URLSearchParams(location.search).has("debug")) {
-    window.__race = { you, them, input, track, rocks, TUNING, state: () => state, finish, times: () => ({ playerFinish, rivalFinish }) };
+    window.__race = { you, rivals, input, track, rocks, TUNING, state: () => state, finish, times: () => ({ playerFinish, rivals: rivals.map((r) => r.finish) }) };
   }
   return exited;
 }

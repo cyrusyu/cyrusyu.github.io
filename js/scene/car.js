@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { createStandInMiata } from "./miata-standin.js";
+import { mergeStatic } from "./merge.js";
 
 /**
  * The Miata. Loads assets/models/miata.glb when it exists, otherwise uses the
@@ -74,6 +75,9 @@ async function loadModel() {
     pivot.userData.axle = new THREE.Vector3(1, 0, 0).applyQuaternion(parentRotation).normalize();
     return pivot;
   });
+  // The body draws as a few merged meshes, and each wheel (which spins as one piece) as a few more.
+  mergeStatic(group, (object) => wheels.includes(object));
+  for (const wheel of wheels) mergeStatic(wheel);
   group.userData.wheels = wheels;
   group.userData.spin = (wheel, angle) => wheel.quaternion.setFromAxisAngle(wheel.userData.axle, angle);
   prepare(group);
