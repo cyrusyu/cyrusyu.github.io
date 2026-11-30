@@ -146,3 +146,101 @@ def test_review_server_rejects_cross_site_posts(cfg):
             urllib.request.urlopen(bad)
     finally:
         server.shutdown()
+
+
+# ------------------------------------------------------------------ PARTVILLE episodes
+from pathlib import Path  # noqa: E402
+
+from creator.eightbit import episode, mechanisms, writer  # noqa: E402
+
+EPISODES = sorted((Path(__file__).resolve().parents[1] / "episodes").glob("*.json"))
+
+
+@pytest.mark.parametrize("path", EPISODES, ids=lambda p: p.stem)
+def test_bundled_episode_specs_are_valid(path):
+    spec = episode.load(path)
+    episode.validate(spec)
+    pages, total = episode.timeline(spec)
+    assert 10 < total < 60  # a Short, and long enough to say something
+    assert len(spec["hook"].replace("*", "")) <= 54
+
+
+def test_episode_renders_vertical_video_with_audio(tmp_path):
+    out = episode.render(episode.load(EPISODES[0]), tmp_path / "ep.mp4", log=lambda *_: None)
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "json",
+                        str(out)], capture_output=True, text=True, check=True)
+    streams = json.loads(r.stdout)["streams"]
+    assert {s["codec_type"] for s in streams} == {"video", "audio"}
+    v = next(s for s in streams if s["codec_type"] == "video")
+    assert (v["width"], v["height"]) == (1080, 1920)
+    assert out.with_suffix(".jpg").exists() and not out.with_suffix(".wav").exists()
+
+
+def test_unknown_speaker_is_rejected():
+    spec = episode.load(EPISODES[0])
+    spec["beats"][0]["say"] = "NOBODY"
+    with pytest.raises(episode.SpecError):
+        episode.validate(spec)
+
+
+def test_gears_mesh_and_ratio():
+    g = mechanisms.Gears({"teeth1": 10, "teeth2": 20})
+    assert abs((g.c2[0] - g.c1[0]) - (g.r1 + g.r2)) < 1e-9  # centre distance = sum of pitch radii
+    a0 = g.a2()
+    g.advance(1.0)
+    assert abs((g.a2() - a0) - 0.5) < 1e-9  # pinion turns 1 rad clockwise -> gear turns 0.5 rad the other way
+
+
+def test_ratchet_clicks_forward_and_locks_backward():
+    r = mechanisms.Ratchet({})
+    events = []
+    for _ in range(200):
+        events += r.advance(0.02)
+    assert events.count("click") >= 6  # 4 rad of a 12-tooth wheel passes ~7 teeth
+    a = r.a
+    events = []
+    for _ in range(100):
+        events += r.advance(-0.02)
+    assert "block" in events and abs(r.a - a) < 2 * 3.1416 / 12  # can't back up more than one tooth
+
+
+def test_slider_crank_dead_centres():
+    s = mechanisms.SliderCrank({})
+    assert abs(s.piston_y(0) - (s.c[1] - s.r - s.L)) < 1e-9
+    assert abs(s.piston_y(3.14159265) - (s.c[1] + s.r - s.L)) < 1e-6
+
+
+def test_belt_ratio_and_crossing():
+    b = mechanisms.Belt({})
+    b.advance(1.0)
+    assert abs(b.a2 - (-b.r1 / b.r2)) < 1e-9  # open belt: same direction, half speed
+    b.set_action("cross")
+    b.advance(1.0)
+    assert abs(b.a2 - 0.0) < 1e-9  # crossed: reverses
+
+
+def test_writer_builds_valid_specs(cfg, monkeypatch, tmp_path):
+    drafted = {"episodes": [{
+        "slug": "Winch Gear", "hook": "IN THIS TOWN, THE *WINCH* NEVER HURRIES.", "mechanism_type": "gears",
+        "names": ["PINION", "BULL GEAR"],
+        "beats": [{"say": "pinion", "text": "I spin fast.", "action": "fast", "label": "", "show": []},
+                  {"say": "", "text": "That's a boat winch.", "action": "", "label": "4X TORQUE", "show": []}],
+        "youtube_title": "t", "description": "d", "instagram_caption": "i", "tiktok_caption": "k", "hashtags": ["#x"]}]}
+    monkeypatch.setattr(writer.planner, "_ask", lambda *a, **k: drafted)
+    paths = writer.draft(cfg, tmp_path / "eps", 1)
+    spec = episode.load(paths[0])
+    assert paths[0].name == "01-winch-gear.json"
+    assert spec["beats"][0]["say"] == "PINION" and spec["beats"][1]["say"] is None
+    assert spec["beats"][1]["action"] == "drive" and spec["beats"][1]["label"] == "4X TORQUE"
+    episode.validate(spec)
+
+
+def test_scan_episodes_queues_once(cfg, tmp_path):
+    folder = tmp_path / "eps"
+    folder.mkdir()
+    (folder / EPISODES[0].name).write_text(EPISODES[0].read_text())
+    cfg.raw["episodes"] = {"dir": str(folder)}
+    assert pipeline.scan_episodes(cfg, log=lambda *_: None) == 1
+    assert pipeline.scan_episodes(cfg, log=lambda *_: None) == 0
+    items = Queue(cfg.dirs()["queue"]).all(PENDING)
+    assert len(items) == 1 and "PARTVILLE" in items[0]["why"]

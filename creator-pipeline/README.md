@@ -22,6 +22,27 @@ workspace/inbox/build.mp4   ──►  transcribe (local Whisper, free)
 
 Your part per video: drop the file in the inbox, then spend about 5 minutes on the review page.
 
+## PARTVILLE: short-form that needs no filming
+
+`episodes/*.json` are scripts for **PARTVILLE**, an 8-bit town where every machine part is a resident
+("In this town, the ratchet never looks back."). The renderer draws every frame with code: real
+kinematics, pixel faces, a typewriter dialog box, and synthesized chiptune and blips. A 20-second
+episode renders in about 4 seconds, costs nothing, and needs no AI video service.
+
+```sh
+python -m creator render-episodes                 # render any new scripts into the review queue
+python -m creator draft-episodes --count 5        # Claude writes 5 more scripts (~$0.01 each)
+python -m creator draft-episodes --ideas "torque wrench, bike derailleur"
+```
+
+To skip API costs entirely, ask Claude (chat or Claude Code) to write a spec next to the existing ones.
+The format is documented at the top of `creator/eightbit/episode.py`. While `run` is going, new specs
+render on their own and show up on the review page.
+
+Mechanisms the renderer can animate: `gears`, `ratchet`, `slider_crank`, `cam`, `belt`. Adding one means
+writing one class in `creator/eightbit/mechanisms.py` with its physics, `draw` and `anchors` (where the
+faces go).
+
 ## One-time setup (about 1–2 hours)
 
 1. **Install** (Python 3.11+, ffmpeg):

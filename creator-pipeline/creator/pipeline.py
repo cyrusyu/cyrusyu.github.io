@@ -79,6 +79,47 @@ def draft_pitches(cfg, queue: Queue, plan: dict, title: str, log=print) -> list[
     return out
 
 
+def episodes_dir(cfg) -> Path:
+    return cfg.path("episodes.dir", "episodes")
+
+
+def render_episode(cfg, spec_path: Path, log=print) -> dict:
+    """PARTVILLE spec -> rendered Short -> review queue."""
+    from .eightbit import episode
+    spec = episode.load(spec_path)
+    out = cfg.dirs()["work"] / "episodes" / f"{spec_path.stem}.mp4"
+    episode.render(spec, out, log=log)
+    tags = [h.lstrip("#") for h in spec.get("hashtags", [])]
+    return Queue(cfg.dirs()["queue"]).add({
+        "kind": "short", "source": str(spec_path), "file": str(out), "thumbnail": str(out.with_suffix(".jpg")),
+        "title": spec["youtube_title"], "description": spec["description"] + "\n\n" + " ".join(spec.get("hashtags", [])),
+        "tags": tags + ["partville", "pixel art", "how it works"],
+        "captions": {"instagram": spec["instagram_caption"] + "\n\n" + " ".join(spec.get("hashtags", [])),
+                     "tiktok": spec["tiktok_caption"]},
+        "why": f"PARTVILLE episode {spec.get('episode')}: {spec['hook'].replace('*', '')}",
+    })
+
+
+def scan_episodes(cfg, log=print) -> int:
+    """Render every spec in episodes/ that hasn't been rendered yet."""
+    folder = episodes_dir(cfg)
+    if not folder.exists():
+        return 0
+    done = cfg.dirs()["work"] / "episodes"
+    count = 0
+    for spec in sorted(folder.glob("*.json")):
+        if (done / f"{spec.stem}.mp4").exists() or (done / f"{spec.stem}.error.txt").exists():
+            continue  # delete the .error.txt after fixing the spec to retry
+        try:
+            render_episode(cfg, spec, log)
+            count += 1
+        except Exception as e:
+            log(f"[{spec.name}] FAILED: {e}")
+            (done / f"{spec.stem}.mp4").parent.mkdir(parents=True, exist_ok=True)
+            (done / f"{spec.stem}.error.txt").write_text(str(e))
+    return count
+
+
 def scan_inbox(cfg, log=print) -> int:
     """Ingest every finished file in inbox/. Name a file *.raw.mp4 for raw footage (Shorts only).
     A same-named .md or .txt next to the video is passed to Claude as your build notes."""

@@ -1,0 +1,48 @@
+{
+  "episode": 5,
+  "slug": "belt",
+  "hook": "IN THIS TOWN, ONE *TWIST* CHANGES EVERYTHING.",
+  "mechanism": {
+    "type": "belt",
+    "params": {}
+  },
+  "beats": [
+    {
+      "say": "BELT",
+      "text": "Same belt, same speed all the way round.",
+      "action": "drive"
+    },
+    {
+      "say": "BIG PULLEY",
+      "text": "I'm twice as wide, so I turn half as fast.",
+      "action": "drive",
+      "label": "R2 = 2 X R1"
+    },
+    {
+      "say": "BELT",
+      "text": "Now watch. Cross me over...",
+      "action": "cross"
+    },
+    {
+      "say": "BIG PULLEY",
+      "text": "...and I spin the other way.",
+      "action": "cross",
+      "label": "REVERSED"
+    },
+    {
+      "say": null,
+      "text": "Old factories ran whole floors off one shaft like this.",
+      "action": "cross"
+    }
+  ],
+  "youtube_title": "In this town, one twist changes everything #engineering",
+  "description": "Two pulleys on one belt: the belt speed is the same everywhere, so the pulley twice as big turns half as fast. Cross the belt and the driven pulley reverses. Old line-shaft factories used crossed belts to run machines backwards.\n\nPARTVILLE: an 8-bit town where every machine part is a resident.",
+  "instagram_caption": "In this town, one twist changes everything. 🔁 Cross the belt and the pulley runs backwards.",
+  "tiktok_caption": "cross the belt and watch 🔁 #engineering #physics #howitworks",
+  "hashtags": [
+    "#engineering",
+    "#physics",
+    "#howitworks",
+    "#pixelart"
+  ]
+}

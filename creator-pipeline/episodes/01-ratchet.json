@@ -1,0 +1,47 @@
+{
+  "episode": 1,
+  "slug": "ratchet",
+  "hook": "IN THIS TOWN, THE *RATCHET* NEVER LOOKS BACK.",
+  "mechanism": {
+    "type": "ratchet",
+    "params": {}
+  },
+  "beats": [
+    {
+      "say": "RATCHET",
+      "text": "I only turn one way. Clockwise. Always.",
+      "action": "drive"
+    },
+    {
+      "say": "PAWL",
+      "text": "I ride up his ramp, fall off the edge. Click.",
+      "action": "drive"
+    },
+    {
+      "say": "RATCHET",
+      "text": "Try to turn me back?",
+      "action": "reverse"
+    },
+    {
+      "say": "PAWL",
+      "text": "I jam into the steep face. Nope.",
+      "action": "reverse",
+      "label": "LOCKED"
+    },
+    {
+      "say": null,
+      "text": "That click is your socket wrench. And every zip tie.",
+      "action": "drive"
+    }
+  ],
+  "youtube_title": "In this town, the ratchet never looks back #engineering",
+  "description": "How a ratchet and pawl only let a wheel turn one way: the pawl rides up each sloped tooth and drops off the edge (the click), but jams against the steep face if you turn it back. Same idea in socket wrenches and zip ties.\n\nPARTVILLE: an 8-bit town where every machine part is a resident.",
+  "instagram_caption": "In this town, the ratchet never looks back. 🔧 The pawl rides up each sloped tooth, drops off the edge (that's the click), and jams if you try to reverse. Your socket wrench and every zip tie work this way.",
+  "tiktok_caption": "the ratchet only goes one way 🔧 #engineering #mechanicalengineering #howitworks",
+  "hashtags": [
+    "#engineering",
+    "#mechanicalengineering",
+    "#howitworks",
+    "#pixelart"
+  ]
+}

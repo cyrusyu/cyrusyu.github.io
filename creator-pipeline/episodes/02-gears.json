@@ -1,0 +1,51 @@
+{
+  "episode": 2,
+  "slug": "gears",
+  "hook": "IN THIS TOWN, THE *SMALL GEAR* DOES ALL THE RUNNING.",
+  "mechanism": {
+    "type": "gears",
+    "params": {
+      "teeth1": 10,
+      "teeth2": 20
+    }
+  },
+  "beats": [
+    {
+      "say": "PINION",
+      "text": "Ten teeth. I spin twice for every lap he does.",
+      "action": "drive",
+      "label": "10 : 20 TEETH"
+    },
+    {
+      "say": "BULL GEAR",
+      "text": "Twenty teeth. Half the speed, twice the torque.",
+      "action": "drive",
+      "label": "2X TORQUE"
+    },
+    {
+      "say": "PINION",
+      "text": "Speed or strength. Never both.",
+      "action": "fast"
+    },
+    {
+      "say": "BULL GEAR",
+      "text": "Power in equals power out. Minus a little friction.",
+      "action": "slow"
+    },
+    {
+      "say": null,
+      "text": "That's why your bike's low gear climbs hills.",
+      "action": "drive"
+    }
+  ],
+  "youtube_title": "In this town, the small gear does all the running #engineering",
+  "description": "A 10-tooth pinion driving a 20-tooth gear: the big gear turns at half the speed with twice the torque. Power in = power out (minus friction), so you trade speed for force. That's what your bike's low gear does on a hill.\n\nPARTVILLE: an 8-bit town where every machine part is a resident.",
+  "instagram_caption": "In this town, the small gear does all the running. ⚙️ 10 teeth driving 20 = half the speed, twice the torque. Speed or strength, never both.",
+  "tiktok_caption": "speed or strength, never both ⚙️ #engineering #gears #howitworks",
+  "hashtags": [
+    "#engineering",
+    "#gears",
+    "#howitworks",
+    "#pixelart"
+  ]
+}
