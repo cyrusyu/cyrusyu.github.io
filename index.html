@@ -18,9 +18,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.css">
   <!-- Release version (?v=): bump it on every deploy, here and in the import map below, so a
        browser never mixes this release's files with older cached ones. -->
-  <link rel="stylesheet" href="css/styles.css?v=2026-11-30">
-  <link rel="stylesheet" href="css/timeline.css?v=2026-11-30">
-  <link rel="stylesheet" href="css/roles.css?v=2026-11-30">
+  <link rel="stylesheet" href="css/styles.css?v=2026-11-30b">
+  <link rel="stylesheet" href="css/timeline.css?v=2026-11-30b">
+  <link rel="stylesheet" href="css/roles.css?v=2026-11-30b">
   <!-- The import map must come before any module loads, including modulepreloads. -->
   <script type="importmap">
     {
@@ -31,27 +31,30 @@
         "gsap/ScrollTrigger": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/ScrollTrigger.js",
         "gsap/SplitText": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/SplitText.js",
         "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.mjs",
-        "./data/jobs.js": "./data/jobs.js?v=2026-11-30",
-        "./data/projects.js": "./data/projects.js?v=2026-11-30",
-        "./js/dates.js": "./js/dates.js?v=2026-11-30",
-        "./js/projects.js": "./js/projects.js?v=2026-11-30",
-        "./js/ui/roles.js": "./js/ui/roles.js?v=2026-11-30",
-        "./js/ui/snap.js": "./js/ui/snap.js?v=2026-11-30",
-        "./js/ui/timeline.js": "./js/ui/timeline.js?v=2026-11-30",
-        "./js/ui/turntable.js": "./js/ui/turntable.js?v=2026-11-30",
-        "./js/game/race.js": "./js/game/race.js?v=2026-11-30",
-        "./js/scene/world.js": "./js/scene/world.js?v=2026-11-30",
-        "./js/scene/terrain.js": "./js/scene/terrain.js?v=2026-11-30",
-        "./js/scene/route.js": "./js/scene/route.js?v=2026-11-30",
-        "./js/scene/car.js": "./js/scene/car.js?v=2026-11-30",
-        "./js/scene/miata-standin.js": "./js/scene/miata-standin.js?v=2026-11-30",
-        "./js/scene/clouds.js": "./js/scene/clouds.js?v=2026-11-30",
-        "./js/scene/ranges.js": "./js/scene/ranges.js?v=2026-11-30",
-        "./js/scene/thrusters.js": "./js/scene/thrusters.js?v=2026-11-30",
-        "./js/scene/props.js": "./js/scene/props.js?v=2026-11-30",
-        "./js/scene/merge.js": "./js/scene/merge.js?v=2026-11-30",
-        "./js/scene/base.js": "./js/scene/base.js?v=2026-11-30",
-        "./js/scene/basecamp.js": "./js/scene/basecamp.js?v=2026-11-30"
+        "./data/jobs.js": "./data/jobs.js?v=2026-11-30b",
+        "./data/projects.js": "./data/projects.js?v=2026-11-30b",
+        "./js/dates.js": "./js/dates.js?v=2026-11-30b",
+        "./js/projects.js": "./js/projects.js?v=2026-11-30b",
+        "./js/analytics.js": "./js/analytics.js?v=2026-11-30b",
+        "./js/ui/roles.js": "./js/ui/roles.js?v=2026-11-30b",
+        "./js/ui/snap.js": "./js/ui/snap.js?v=2026-11-30b",
+        "./js/ui/timeline.js": "./js/ui/timeline.js?v=2026-11-30b",
+        "./js/ui/turntable.js": "./js/ui/turntable.js?v=2026-11-30b",
+        "./js/ui/robot-arm.js": "./js/ui/robot-arm.js?v=2026-11-30b",
+        "./js/ui/robot-arm-props.js": "./js/ui/robot-arm-props.js?v=2026-11-30b",
+        "./js/game/race.js": "./js/game/race.js?v=2026-11-30b",
+        "./js/scene/world.js": "./js/scene/world.js?v=2026-11-30b",
+        "./js/scene/terrain.js": "./js/scene/terrain.js?v=2026-11-30b",
+        "./js/scene/route.js": "./js/scene/route.js?v=2026-11-30b",
+        "./js/scene/car.js": "./js/scene/car.js?v=2026-11-30b",
+        "./js/scene/miata-standin.js": "./js/scene/miata-standin.js?v=2026-11-30b",
+        "./js/scene/clouds.js": "./js/scene/clouds.js?v=2026-11-30b",
+        "./js/scene/ranges.js": "./js/scene/ranges.js?v=2026-11-30b",
+        "./js/scene/thrusters.js": "./js/scene/thrusters.js?v=2026-11-30b",
+        "./js/scene/props.js": "./js/scene/props.js?v=2026-11-30b",
+        "./js/scene/merge.js": "./js/scene/merge.js?v=2026-11-30b",
+        "./js/scene/base.js": "./js/scene/base.js?v=2026-11-30b",
+        "./js/scene/basecamp.js": "./js/scene/basecamp.js?v=2026-11-30b"
       }
     }
   </script>
@@ -61,16 +64,16 @@
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/Line2.js" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineGeometry.js" crossorigin>
-  <link rel="modulepreload" href="js/scene/world.js?v=2026-11-30">
-  <link rel="modulepreload" href="js/scene/terrain.js?v=2026-11-30">
-  <link rel="modulepreload" href="js/scene/route.js?v=2026-11-30">
-  <link rel="modulepreload" href="js/scene/car.js?v=2026-11-30">
-  <link rel="preload" href="assets/models/miata.glb" as="fetch" crossorigin>
+  <link rel="modulepreload" href="js/scene/world.js?v=2026-11-30b">
+  <link rel="modulepreload" href="js/scene/terrain.js?v=2026-11-30b">
+  <link rel="modulepreload" href="js/scene/route.js?v=2026-11-30b">
+  <link rel="modulepreload" href="js/scene/car.js?v=2026-11-30b">
+  <link rel="preload" href="assets/models/miata.glb?v=2026-11-30b" as="fetch" crossorigin>
   <link rel="preload" href="assets/terrain/terrain.png" as="fetch" crossorigin>
 
 
   <!-- If the app can't load (a dropped connection), drop the loader so the page itself still reads. -->
-  <script type="module" src="js/app.js?v=2026-11-30" onerror="document.body.classList.remove('is-loading');document.querySelector('[data-loader]')?.remove()"></script>
+  <script type="module" src="js/app.js?v=2026-11-30b" onerror="document.body.classList.remove('is-loading');document.querySelector('[data-loader]')?.remove()"></script>
 </head>
 <body class="is-loading">
   <a class="skip-link" href="#experience">Skip to experience</a>
@@ -163,25 +166,34 @@
 
     <section class="projects" id="projects" aria-labelledby="projects-title">
       <div class="projects__panel glass">
-        <p class="kicker">Route 02 · The next peak over</p>
-        <h2 id="projects-title" class="section-title" data-split>Projects</h2>
+        <div class="projects__head">
+          <div>
+            <p class="kicker">Route 02 · The next peak over</p>
+            <h2 id="projects-title" class="section-title" data-split>Projects</h2>
+          </div>
+          <div class="projects__controls" data-project-controls hidden>
+            <p class="projects__count" data-project-count></p>
+            <button class="projects__arrow" type="button" data-project-prev aria-label="Previous project"><span aria-hidden="true">←</span></button>
+            <button class="projects__arrow" type="button" data-project-next aria-label="Next project"><span aria-hidden="true">→</span></button>
+          </div>
+        </div>
         <div class="projects__empty" data-project-empty hidden>
           <p class="projects__empty-title">Trail under construction</p>
           <p>Builds, prototypes and the Miata rebuild are on their way up this one.</p>
         </div>
-        <div class="projects__list" data-project-list hidden></div>
+        <ul class="projects__track" data-project-list aria-label="Projects" tabindex="0" hidden></ul>
       </div>
     </section>
 
     <section class="contact" id="contact" aria-labelledby="contact-title">
       <div class="contact__main">
-        <p class="kicker">Summit register</p>
         <h2 id="contact-title" class="contact__title" data-split>Let's build something.</h2>
-        <button class="contact__email" type="button" data-copy-email="cyrusyu73@gmail.com" aria-describedby="copy-status">
-          <span class="contact__email-text">cyrusyu73@gmail.com</span>
+        <!-- The address is filled in by js/app.js (kept out of the source, away from harvesters). -->
+        <button class="contact__email" type="button" data-copy-email aria-describedby="copy-status">
+          <span class="contact__email-text" data-email-text></span>
           <span class="contact__email-action" data-copy-label>Copy</span>
         </button>
-        <p class="contact__hint"><span id="copy-status" role="status" aria-live="polite" data-copy-status>Click to copy</span> · <a href="mailto:cyrusyu73@gmail.com">or open your mail app ↗</a></p>
+        <p class="contact__hint"><span id="copy-status" role="status" aria-live="polite" data-copy-status>Click to copy</span> · <a href="#contact" data-mail-link>or open your mail app ↗</a></p>
         <div class="contact__links">
           <a class="pill glass" href="https://www.linkedin.com/in/cyrusyu" target="_blank" rel="noopener">LinkedIn ↗</a>
           <a class="pill glass" href="https://drive.google.com/file/d/1vAG5_Tia54t-5rqye3gPlnfsSHu3M4p9/view?usp=sharing" target="_blank" rel="noopener">Portfolio PDF ↗</a>
@@ -192,15 +204,28 @@
         <div class="arcade__body">
           <p class="kicker">Bonus round</p>
           <h3 id="arcade-title" class="arcade__title">Summit Run</h3>
-          <p class="arcade__text">Race the Miata to the summit against an LFA and a Model 3.</p>
+          <p class="arcade__text">Take the Miata flat out from the trailhead to the summit.</p>
           <button class="arcade__play" type="button" data-play>Play <span aria-hidden="true">→</span></button>
           <p class="arcade__status" role="status" data-arcade-status></p>
         </div>
       </aside>
     </section>
   </main>
+  <!-- Honeypot for crawlers that ignore robots.txt: invisible and unreachable for people. -->
+  <a class="trap" href="backup/" rel="nofollow" tabindex="-1" aria-hidden="true">Archive</a>
 
-  <dialog class="lightbox" data-lightbox aria-label="Photo viewer">
+  <dialog class="spread" data-spread aria-labelledby="spread-title" data-lenis-prevent>
+    <div class="spread__veil"></div>
+    <header class="spread__head">
+      <div>
+        <p class="spread__title" id="spread-title" data-spread-title></p>
+        <p class="spread__count" data-spread-count></p>
+      </div>
+      <button class="spread__close" type="button" data-spread-close aria-label="Close photos">×</button>
+    </header>
+    <ul class="spread__grid" data-spread-grid></ul>
+  </dialog>
+  <dialog class="lightbox" data-lightbox aria-label="Photo viewer" data-lenis-prevent>
     <button class="lightbox__close" type="button" data-lightbox-close aria-label="Close">×</button>
     <button class="lightbox__nav lightbox__nav--prev" type="button" data-lightbox-prev aria-label="Previous photo">‹</button>
     <figure class="lightbox__figure">

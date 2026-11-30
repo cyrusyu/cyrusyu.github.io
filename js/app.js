@@ -4,6 +4,7 @@ import { SplitText } from "gsap/SplitText";
 import Lenis from "lenis";
 import { jobs } from "../data/jobs.js";
 import { formatMonth, isCurrent, monthIndex } from "./dates.js";
+import { countEvent, startAnalytics } from "./analytics.js";
 import { renderProjects } from "./projects.js";
 import { createTimeline } from "./ui/timeline.js";
 import { renderRoles } from "./ui/roles.js";
@@ -107,14 +108,40 @@ function renderCurrently() {
 
 // ---------- Contact ----------
 
+/**
+ * The address never appears in the page source: it's stored scrambled here, written into the
+ * page only once a visitor scrolls to the contact section, and the mailto: link is built only
+ * when it's used. Harvesters read the raw HTML (or never scroll), so they find nothing.
+ */
+const EMAIL_KEY = [61, 145, 92, 226, 7, 168];
+const EMAIL_CODES = [94, 232, 46, 151, 116, 209, 72, 166, 111, 162, 96, 197, 92, 248, 48, 204, 100, 199, 80];
+const emailAddress = () => String.fromCharCode(...EMAIL_CODES.map((code, i) => code ^ EMAIL_KEY[i % EMAIL_KEY.length]));
+
 /** The email button copies the address; the status line confirms (or shows the address). */
 function initCopyEmail() {
   const button = $("[data-copy-email]");
   const label = $("[data-copy-label]");
   const status = $("[data-copy-status]");
+  const text = $("[data-email-text]");
+  const mailLink = $("[data-mail-link]");
+  const reveal = () => {
+    if (!text.textContent) text.textContent = emailAddress();
+  };
+  // Shown as the contact section comes near; set early enough that the layout never jumps on screen.
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    reveal();
+    observer.disconnect();
+  }, { rootMargin: "100% 0px" });
+  observer.observe(button);
+  // The mailto: link is filled in only as it's about to be used (hover, focus, tap).
+  const arm = () => (mailLink.href = `mailto:${emailAddress()}`);
+  for (const type of ["pointerenter", "focus", "pointerdown"]) mailLink.addEventListener(type, arm);
+  mailLink.addEventListener("click", arm);
   let timer = 0;
   button.addEventListener("click", async () => {
-    const address = button.dataset.copyEmail;
+    reveal();
+    const address = emailAddress();
     let copied = false;
     try {
       await navigator.clipboard.writeText(address);
@@ -129,6 +156,7 @@ function initCopyEmail() {
       copied = document.execCommand("copy");
       field.remove();
     }
+    if (copied) countEvent("email-copied");
     button.classList.toggle("is-copied", copied);
     label.textContent = copied ? "Copied ✓" : "Copy";
     status.textContent = copied ? "Copied to your clipboard" : `Couldn't copy: the address is ${address}`;
@@ -425,6 +453,7 @@ async function boot() {
   }
   renderJobList();
   renderCurrently();
+  startAnalytics();
   renderProjects($("#projects"));
   initCopyEmail();
 
@@ -493,7 +522,13 @@ async function boot() {
   renderRoles($("[data-roles]"), [...climb].reverse(), { setLogo, dateText, isCurrent });
 
   // ---------- Scroll rest points & snapping ----------
-  const pageY = (el) => el.getBoundingClientRect().top + window.scrollY;
+  // Layout position, not on-screen position: entrance animations (the projects panel slides
+  // up 80px) must not move a rest point while they run.
+  const pageY = (el) => {
+    let y = 0;
+    for (let node = el; node; node = node.offsetParent) y += node.offsetTop;
+    return y;
+  };
   /** scrollY where chapter i (a role, or the return flight) is parked and readable. */
   const chapterPoint = (i) => {
     const total = sections.experience.offsetHeight - window.innerHeight;
@@ -507,7 +542,8 @@ async function boot() {
   /** Heading + table as one block, centred in the space under the header (top-aligned if taller). */
   const rolesPoint = () => {
     const head = $(".roles__head");
-    const block = $("[data-roles]").getBoundingClientRect().bottom - head.getBoundingClientRect().top;
+    const roles = $("[data-roles]");
+    const block = pageY(roles) + roles.offsetHeight - pageY(head);
     const room = window.innerHeight - headerClearance();
     return pageY(head) - headerClearance() - Math.max(0, (room - block) / 2);
   };
@@ -524,7 +560,20 @@ async function boot() {
     getPoints,
     // Off while a dialog is open or the game is running (__noSnap: ?debug testing).
     isEnabled: () => !document.querySelector("dialog[open]") && !document.documentElement.classList.contains("is-playing") && !window.__noSnap,
+    // A panel taller than the room under the header scrolls freely from its top to its bottom.
+    getFreeRanges: () => {
+      const tall = (top, height) => {
+        const from = top - headerClearance();
+        const to = top + height + 16 - window.innerHeight;
+        return to > from ? [from, to] : null;
+      };
+      const head = $(".roles__head");
+      const roles = $("[data-roles]");
+      const panel = $(".projects__panel");
+      return [tall(pageY(head), pageY(roles) + roles.offsetHeight - pageY(head)), tall(pageY(panel), panel.offsetHeight)].filter(Boolean);
+    },
   });
+  if (new URLSearchParams(location.search).has("debug")) window.__snapPoints = getPoints;
   const goToChapter = (i) => snapper.snapTo(chapterPoint(i));
   // Header links (and "Say hi") glide to their section instead of jumping.
   const destinations = {
@@ -558,6 +607,12 @@ async function boot() {
   let summitBlend = 0;
   gsap.ticker.add(() => {
     const now = performance.now();
+    // A full-screen photo viewer hides the scene: stop drawing it (and re-blurring the
+    // backdrop behind the viewer) until it closes.
+    if (document.querySelector("dialog.spread[open], dialog.lightbox[open]")) {
+      last = now;
+      return;
+    }
     const elapsed = (now - last) / 1000;
     const dt = Math.min(0.05, elapsed);
     last = now;

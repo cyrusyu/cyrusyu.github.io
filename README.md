@@ -19,9 +19,13 @@ Then open http://localhost:8000. Add `?debug` to expose `window.__world` for tun
 
 - **Jobs:** `data/jobs.js`. Stops are sorted by start date. An optional `cameo` parks a 3D model beside the
   road at that stop; stops without one get a basecamp flying the company logo.
-- **Projects:** `data/projects.js` (schema at the top), with photos in `assets/projects/<id>/`.
+- **Projects:** `data/projects.js` (schema at the top), with photos in `assets/projects/<id>/`. The robot
+  arm card shows its CAD live (`js/ui/robot-arm.js`): the assembly is rigged at its servo horns and driven by
+  inverse kinematics, so visitors can pick up and move the blocks.
 - **Releasing:** bump the `?v=` date in `index.html` (stylesheets, import map, `app.js`) on every deploy, so
   browsers never mix new files with older cached ones. A new `.js` file needs its own import map entry.
+- **Analytics:** off until `GOATCOUNTER` in `js/analytics.js` holds a GoatCounter site code. It also
+  reports copies of the site served elsewhere, and visits to `/backup/`, a honeypot that `robots.txt` disallows.
 - **Models:** compress new `.glb` files before adding them, for example with
   `npx @gltf-transform/cli optimize in.glb out.glb --compress meshopt --texture-compress webp`.
 

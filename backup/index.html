@@ -1,0 +1,21 @@
+<!doctype html>
+<!--
+  Honeypot. Nothing links here except an invisible link on the home page, and robots.txt
+  tells crawlers to stay out, so a visit means a scraper ignoring the rules. With analytics
+  on (js/analytics.js), visits show up as /backup/ in GoatCounter.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backup</title>
+</head>
+<body>
+  <p>Nothing to see here. <a href="/">Back to the site</a></p>
+  <script type="module">
+    import { startAnalytics } from "../js/analytics.js";
+    startAnalytics();
+  </script>
+</body>
+</html>

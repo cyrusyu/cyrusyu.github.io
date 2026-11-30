@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { createStandInMiata } from "./miata-standin.js";
 import { mergeStatic } from "./merge.js";
 
@@ -9,7 +9,9 @@ import { mergeStatic } from "./merge.js";
  * code-built stand-in. Adjust MODEL if a downloaded model faces another way.
  */
 export const MODEL = {
-  url: "assets/models/miata.glb",
+  // Versioned with the release (and in index.html's preload): the file is meshopt-compressed,
+  // so an older cached loader without the decoder must never be handed it.
+  url: "assets/models/miata.glb?v=2026-11-30b",
   lengthMetres: 3.97, // NA Miata overall length; the model is scaled to match
   rotationY: 0, // radians; the car must face +Z after this rotation
   wheelPattern: /^wheel(_\d+)?$/, // the Sketchfab model's four wheel nodes
@@ -31,11 +33,8 @@ function prepare(object) {
 async function loadModel() {
   // No separate existence check: one request, and a missing file just falls back below.
 
-  const loader = new GLTFLoader();
-  const draco = new DRACOLoader();
-  draco.setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/");
-  loader.setDRACOLoader(draco);
-  const gltf = await loader.loadAsync(MODEL.url);
+  // Compressed like the cameo models: meshopt geometry, WebP textures.
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(MODEL.url);
   const model = gltf.scene;
   model.rotation.y = MODEL.rotationY;
 

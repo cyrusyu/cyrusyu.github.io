@@ -1,0 +1,15 @@
+# Search engines are welcome.
+User-agent: *
+# Honeypot: linked invisibly from the home page. Anything that visits it ignored this file.
+Disallow: /backup/
+
+# Crawlers that collect pages to train AI models.
+User-agent: GPTBot
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: anthropic-ai
+User-agent: ClaudeBot
+User-agent: Applebot-Extended
+User-agent: Bytespider
+User-agent: meta-externalagent
+Disallow: /

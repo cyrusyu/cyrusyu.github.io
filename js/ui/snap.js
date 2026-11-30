@@ -28,9 +28,11 @@ const SCROLL_KEYS = new Set([
  * @param {import("lenis").default | null} o.lenis
  * @param {() => number[]} o.getPoints  Absolute scrollY rest points, ascending. Recomputed on each call (layout may change).
  * @param {() => boolean} [o.isEnabled]  Return false to pause snapping (for example while a dialog is open).
+ * @param {() => [number, number][]} [o.getFreeRanges]  scrollY ranges left alone: a panel taller than
+ *   the screen has to be scrolled through to be read, so snapping inside it would fight the reader.
  * @returns {{ snapTo(y: number, opts?: { duration?: number }): void, destroy(): void }}
  */
-export function createSnapper({ lenis, getPoints, isEnabled = () => true }) {
+export function createSnapper({ lenis, getPoints, isEnabled = () => true, getFreeRanges = () => [] }) {
   let destroyed = false;
   let idleTimer = null;
   let snapTimer = null;
@@ -160,6 +162,7 @@ export function createSnapper({ lenis, getPoints, isEnabled = () => true }) {
     const pts = readPoints();
     if (pts.length === 0) return null;
     for (const p of pts) if (Math.abs(p - y) <= NEAR_PX) return null;
+    for (const [from, to] of getFreeRanges()) if (y >= from - NEAR_PX && y <= to + NEAR_PX) return null;
 
     let prev = null;
     let next = null;
