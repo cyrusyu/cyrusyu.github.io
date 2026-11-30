@@ -42,8 +42,8 @@
   border: 2px solid #fff; box-shadow: 0 2px 6px rgba(11, 26, 42, 0.3);
 }
 .game__dot--you { background: var(--accent); z-index: 1; }
-.game__dot--lfa, .game__swatch--lfa { background: #33475c; }
-.game__dot--model3, .game__swatch--model3 { background: #9db3c8; }
+.game__dot--lfa { background: #33475c; }
+.game__dot--model3 { background: #9db3c8; }
 .game__speed {
   right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
   display: flex; align-items: baseline; gap: 6px; padding: 8px 14px;
@@ -108,14 +108,6 @@
 .game__panel[hidden] { display: none; }
 .game__title { margin-top: 8px; font-size: clamp(2.2rem, 7vw, 3.2rem); font-weight: 800; line-height: 0.95; letter-spacing: -0.05em; }
 .game__lede { margin-top: 12px; color: var(--ink-2); }
-.game__field { display: grid; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
-.game__rival {
-  display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center;
-  padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.7);
-}
-.game__rival strong { font-size: 1rem; }
-.game__rival > span:last-child { grid-column: 2; font-size: 0.84rem; color: var(--ink-2); }
-.game__swatch { grid-row: span 2; width: 10px; height: 10px; border-radius: 50%; }
 .game__record { margin-top: 12px; font: 600 0.8rem/1.4 var(--mono); color: var(--accent); }
 .game__standings { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; counter-reset: place; }
 .game__standings li {
@@ -135,14 +127,22 @@
 .game__primary:disabled { opacity: 0.6; cursor: progress; }
 .game__secondary { background: rgba(11, 26, 42, 0.08); color: var(--ink); }
 
+/* The narrowest phones: smaller steering buttons and readouts so they all fit side by side. */
+@media (max-width: 360px) {
+  .game.is-touch .game__btn--left, .game.is-touch .game__btn--right { width: 62px; height: 62px; font-size: 1.3rem; }
+  .game.is-touch .game__btn--left { left: 12px; }
+  .game.is-touch .game__btn--right { left: 82px; }
+  .game.is-touch .game__speed { right: 12px; padding: 6px 10px; }
+  .game.is-touch .game__speed strong { font-size: 1.6rem; }
+  .game.is-touch .game__boost { right: 12px; width: 120px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 56px); }
+  .game.is-touch .game__btn--brake, .game.is-touch .game__btn--boost { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 92px); }
+}
+
 /* Short screens (phones in landscape): a tighter menu, and buttons along the bottom edge. */
 @media (max-height: 460px) {
   .game__panel { padding: 16px 20px; }
   .game__title { font-size: 1.9rem; }
-  .game__lede { display: none; }
-  .game__field { margin-top: 10px; gap: 6px; }
-  .game__rival { padding: 6px 12px; }
-  .game__rival > span:last-child { display: none; }
+  .game__lede { margin-top: 6px; font-size: 0.88rem; }
   .game__keys { margin-top: 8px; }
   .game__actions { margin-top: 12px; }
   .game.is-touch .game__btn--left, .game.is-touch .game__btn--right { width: 64px; height: 64px; }

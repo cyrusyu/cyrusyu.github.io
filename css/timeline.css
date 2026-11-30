@@ -255,6 +255,18 @@
   }
 }
 
+/* The narrowest phones: dots sit ~31px apart, so shrink the tap areas to match and they never overlap. */
+@media (max-width: 380px) {
+  .timeline.timeline {
+    --tl-hit: 30px;
+    padding-inline: 20px;
+  }
+  .timeline .timeline__stop {
+    min-width: 0;
+    min-height: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .timeline .timeline__dot,
   .timeline .timeline__year,

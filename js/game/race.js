@@ -36,8 +36,8 @@ const TUNING = {
 
 /** Both rivals race every time. */
 export const RIVALS = {
-  lfa: { name: "Lexus LFA", short: "LFA", blurb: "Quick and planted through the bends", top: 96, grip: 1.04, flip: false },
-  model3: { name: "Tesla Model 3", short: "Model 3", blurb: "Slower in the turns, but watch for Ludicrous mode", top: 88, grip: 0.96, flip: true, ludicrous: true }, // its model faces -Z
+  lfa: { name: "Lexus LFA", short: "LFA", top: 96, grip: 1.04, flip: false }, // quick and planted through the bends
+  model3: { name: "Tesla Model 3", short: "Model 3", top: 88, grip: 0.96, flip: true, ludicrous: true }, // slower in turns; its model faces -Z
 };
 
 const css = (href) => new Promise((resolve) => {
@@ -580,13 +580,6 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     controls.classList.remove("is-on");
     panel.append(el("p", "kicker", "Arcade · Route 01"), el("h2", "game__title", "Summit Run"));
     panel.append(el("p", "game__lede", "Race the Miata from the trailhead to the summit, past every stop on the trail. Brake for the hairpins, dodge the boulders, grab orange orbs to charge the thrusters."));
-    const field = el("ul", "game__field");
-    for (const rival of rivals) {
-      const entry = el("li", "game__rival");
-      entry.append(el("span", `game__swatch game__swatch--${rival.key}`), el("strong", "", rival.info.name), el("span", "", rival.info.blurb));
-      field.append(entry);
-    }
-    panel.append(field);
     const record = best();
     if (record) panel.append(el("p", "game__record", `Your best: ${formatTime(record)}`));
     panel.append(el("p", "game__keys", touch
