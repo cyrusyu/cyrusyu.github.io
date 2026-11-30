@@ -87,7 +87,8 @@ let pineShape = null;
  * @param {(x: number, z: number, radius: number) => boolean} options.isClear  Free of the road?
  * @param {"snow" | "pad"} [options.style]
  * @param {boolean} [options.trees]
- * @returns {{ object: THREE.Group, top: number }}  `top` is the world height of the flat top.
+ * @returns {{ object: THREE.Group, top: number, footprint: { x: number, z: number }[], trees: { x: number, z: number }[] }}
+ *   `top` is the world height of the flat top; `footprint` outlines the wall's foot.
  */
 export function createBase({ ground, centre, axis, halfWidth, halfLength, view, isClear, style = "snow", trees = true }) {
   const colours = COLOURS[style];
@@ -209,6 +210,7 @@ export function createBase({ ground, centre, axis, halfWidth, halfLength, view, 
   }
 
   // Frosted pines on the far side, away from the camera, never on the road.
+  const treeSpots = [];
   if (trees) {
     pineShape ??= pineGeometry();
     const spots = [];
@@ -238,8 +240,22 @@ export function createBase({ ground, centre, axis, halfWidth, halfLength, view, 
       });
       pines.castShadow = pines.receiveShadow = true;
       object.add(pines);
+      treeSpots.push(...spots);
     }
   }
 
-  return { object, top };
+  // What the base takes up on the ground (its wall's foot, and the trees), for keeping a road clear of it.
+  const footprint = rings.map((r) => toWorld(r.foot.x, r.foot.z));
+  return { object, top, footprint, trees: treeSpots };
+}
+
+/** True when x/z falls inside the polygon (a list of { x, z }). */
+export function insidePolygon(polygon, x, z) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if ((a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+  }
+  return inside;
 }

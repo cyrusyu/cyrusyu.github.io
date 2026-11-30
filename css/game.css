@@ -1,0 +1,139 @@
+/* Summit Run: loaded only when the game starts (js/game/race.js). */
+
+/* While playing, the page steps aside: the 3D canvas stays, everything else hides. */
+.is-playing, .is-playing body { overflow: hidden; overscroll-behavior: none; }
+/* !important: GSAP's reveal animations set visibility inline on some of these. */
+.is-playing .header, .is-playing main, .is-playing .pins { visibility: hidden !important; }
+
+.game {
+  position: fixed; inset: 0; z-index: 300;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  font-family: var(--sans); color: var(--ink);
+}
+
+/* ---------- HUD ---------- */
+.game__hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+.game__hud.is-on { opacity: 1; }
+.game__hud > * { position: absolute; }
+.game__place, .game__clock, .game__speed, .game__pause {
+  background: var(--frost-strong); border: 1px solid var(--frost-line); border-radius: 14px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.game__place {
+  top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
+  padding: 6px 14px; font-weight: 800; font-size: 1.6rem; letter-spacing: -0.03em; color: var(--accent);
+}
+.game__place.is-behind { color: var(--ink); }
+.game__clock {
+  top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  padding: 8px 14px; font: 600 1rem/1 var(--mono); font-variant-numeric: tabular-nums;
+}
+.game__pause {
+  top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+  width: 44px; height: 44px; padding: 0; font-size: 0.9rem; color: var(--ink); cursor: pointer; pointer-events: auto;
+}
+.game__progress {
+  top: calc(max(14px, env(safe-area-inset-top)) + 54px); left: 50%; transform: translateX(-50%);
+  width: min(420px, 70vw); height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.6);
+}
+.game__tick { position: absolute; top: -2px; width: 2px; height: 10px; background: rgba(11, 26, 42, 0.35); }
+.game__dot {
+  position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 2px 6px rgba(11, 26, 42, 0.3);
+}
+.game__dot--you { background: var(--accent); z-index: 1; }
+.game__dot--rival { background: var(--ink-2); }
+.game__speed {
+  right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex; align-items: baseline; gap: 6px; padding: 8px 14px;
+}
+.game__speed strong { font: 800 2rem/1 var(--sans); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; min-width: 2.2em; text-align: right; }
+.game__speed span { font: 600 0.72rem/1 var(--mono); color: var(--ink-2); }
+.game__boost {
+  right: max(14px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 64px);
+  width: 160px; height: 22px; border-radius: 999px; overflow: hidden;
+  background: rgba(255, 255, 255, 0.55); border: 1px solid var(--frost-line);
+}
+.game__boost-fill {
+  position: absolute; inset: 0; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, #ffb347, var(--accent)); transition: transform 0.15s;
+}
+/* Three charges: notches at a third and two thirds. */
+.game__boost::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent calc(33.3% - 1px), rgba(255, 255, 255, 0.9) calc(33.3% - 1px) 33.3%, transparent 33.3% calc(66.6% - 1px), rgba(255, 255, 255, 0.9) calc(66.6% - 1px) 66.6%, transparent 66.6%);
+}
+.game__boost-label { position: absolute; inset: 0; display: grid; place-items: center; font: 700 0.68rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink); z-index: 1; }
+.game__boost.is-ready { box-shadow: 0 0 0 3px rgba(255, 90, 31, 0.35); }
+.game__boost.is-firing .game__boost-label { color: #fff; }
+.game__toast {
+  top: 26%; left: 50%; transform: translate(-50%, 8px); opacity: 0;
+  padding: 8px 16px; border-radius: 999px; background: var(--ink); color: #fff;
+  font-weight: 700; font-size: 0.95rem; white-space: nowrap; transition: opacity 0.25s, transform 0.25s;
+}
+.game__toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.game__count {
+  top: 38%; left: 50%; transform: translate(-50%, -50%) scale(0.8); opacity: 0;
+  font-weight: 800; font-size: clamp(4rem, 14vw, 8rem); letter-spacing: -0.06em; color: #fff;
+  filter: drop-shadow(0 8px 30px rgba(11, 26, 42, 0.45)); transition: opacity 0.2s, transform 0.2s;
+}
+.game__count.is-on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* ---------- Touch controls (shown on touch screens) ---------- */
+.game__controls { display: none; }
+.game.is-touch .game__controls.is-on { display: block; }
+.game__btn {
+  position: absolute; bottom: max(18px, env(safe-area-inset-bottom));
+  display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--frost-line); background: var(--frost-strong); color: var(--ink);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font: 800 1rem/1 var(--sans); touch-action: none; cursor: pointer;
+}
+.game__btn.is-down { background: var(--ink); color: #fff; }
+.game__btn--left, .game__btn--right { width: 76px; height: 76px; font-size: 1.6rem; }
+.game__btn--left { left: max(16px, env(safe-area-inset-left)); }
+.game__btn--right { left: calc(max(16px, env(safe-area-inset-left)) + 88px); }
+.game__btn--brake, .game__btn--boost { width: 68px; height: 68px; font-size: 0.78rem; letter-spacing: 0.02em; }
+.game__btn--brake { right: calc(max(16px, env(safe-area-inset-right)) + 80px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 104px); }
+.game__btn--boost { right: max(16px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 104px); background: var(--accent); color: #fff; border-color: rgba(255, 255, 255, 0.6); }
+.game__btn--boost.is-down { background: #c8410f; }
+
+/* ---------- Menu, pause and results ---------- */
+.game__panel {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto;
+  padding: clamp(20px, 4vw, 32px); border-radius: 24px; background: var(--frost-strong);
+}
+.game__panel[hidden] { display: none; }
+.game__title { margin-top: 8px; font-size: clamp(2.2rem, 7vw, 3.2rem); font-weight: 800; line-height: 0.95; letter-spacing: -0.05em; }
+.game__lede { margin-top: 12px; color: var(--ink-2); }
+.game__choices { display: grid; gap: 10px; margin-top: 18px; }
+.game__choice {
+  display: grid; gap: 2px; padding: 12px 14px; border-radius: 14px; text-align: left; cursor: pointer;
+  border: 2px solid transparent; background: rgba(255, 255, 255, 0.7); font: inherit; color: inherit;
+}
+.game__choice strong { font-size: 1.05rem; }
+.game__choice span { font-size: 0.85rem; color: var(--ink-2); }
+.game__choice .game__record { font: 600 0.75rem/1.4 var(--mono); color: var(--accent); }
+.game__choice.is-selected { border-color: var(--accent); background: #fff; }
+.game__keys { margin-top: 14px; font: 500 0.78rem/1.5 var(--mono); color: var(--ink-2); }
+.game__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.game__primary, .game__secondary {
+  padding: 12px 20px; border-radius: 999px; font: 700 0.95rem/1 var(--sans); cursor: pointer; border: 0;
+}
+.game__primary { background: var(--accent); color: #fff; }
+.game__primary:disabled { opacity: 0.6; cursor: progress; }
+.game__secondary { background: rgba(11, 26, 42, 0.08); color: var(--ink); }
+.game__stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 16px 0 0; }
+.game__stats dt { color: var(--ink-2); }
+.game__stats dd { margin: 0; font: 600 1rem/1.5 var(--mono); font-variant-numeric: tabular-nums; }
+
+@media (max-height: 460px) {
+  .game__btn--left, .game__btn--right { width: 64px; height: 64px; }
+  .game__btn--right { left: calc(max(16px, env(safe-area-inset-left)) + 74px); }
+  .game__btn--brake, .game__btn--boost { width: 58px; height: 58px; bottom: max(18px, env(safe-area-inset-bottom)); }
+  .game__btn--brake { right: calc(max(16px, env(safe-area-inset-right)) + 70px); }
+  .game__btn--boost { right: max(16px, env(safe-area-inset-right)); }
+  .game__speed { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 70px); }
+  .game__boost { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 128px); }
+}

@@ -10,7 +10,7 @@ import { createClouds } from "./clouds.js";
 import { createThrusters } from "./thrusters.js";
 import { loadProp } from "./props.js";
 import { createBasecamp } from "./basecamp.js";
-import { createBase, createContactShadow } from "./base.js";
+import { createBase, createContactShadow, insidePolygon } from "./base.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Degrees. Azimuth is three.js spherical theta (+z is south here), so 330 = south-southwest.
@@ -382,6 +382,7 @@ export async function createWorld({
   let lastTrip = 0;
   let trip = 0; // what the car shows; eases toward state.trip so it always drives, never jumps
   let flown = 0; // return-flight progress the car shows (0 = on the road, 1 = landed)
+  let game = null; // a game in progress takes over the car and camera (see `play` below)
   state.flight = 0;
   const carPos = new THREE.Vector3();
   const carDir = new THREE.Vector3();
@@ -763,6 +764,19 @@ export async function createWorld({
   function update(dt, { reducedMotion = false, driveDt = dt, instant = false } = {}) {
     clock += dt;
 
+    // A game in progress drives the car and camera itself; the world keeps the weather going.
+    if (game) {
+      game.update(dt);
+      thrusters.update(reducedMotion ? 1 : dt);
+      sky.position.copy(camera.position);
+      snow.update(dt, camera, reducedMotion ? 0 : 0.85);
+      clouds.update(reducedMotion ? 0 : dt, camera);
+      updateCameos(dt, reducedMotion);
+      adaptResolution(dt);
+      renderer.render(scene, camera);
+      return;
+    }
+
     // The car eases toward the scroll position at a capped speed, so it is always
     // seen driving there, however fast the page is scrolled.
     // The return flight only starts once the car is at the summit, and the road only
@@ -927,20 +941,27 @@ export async function createWorld({
   const basis = new THREE.Matrix4();
   /** Sets seatQuat to the car's orientation on the ground at carPos, returns the seat height. */
   function groundPose() {
-    axisZ.copy(carDir).setY(0).normalize();
+    return groundPoseAt(carPos.x, carPos.z, carDir.x, carDir.z, HALF_WHEELBASE, HALF_TRACK, seatQuat);
+  }
+  /**
+   * Orientation (into `quat`) and seat height of a vehicle at x/z heading along dirX/dirZ:
+   * samples the facets under each axle and side and tilts the body to match.
+   */
+  function groundPoseAt(x, z, dirX, dirZ, halfWheelbase, halfTrack, quat) {
+    axisZ.set(dirX, 0, dirZ).normalize();
     axisX.crossVectors(up, axisZ).normalize();
     const g = ground.elevation;
-    const front = g(carPos.x + axisZ.x * HALF_WHEELBASE, carPos.z + axisZ.z * HALF_WHEELBASE);
-    const rear = g(carPos.x - axisZ.x * HALF_WHEELBASE, carPos.z - axisZ.z * HALF_WHEELBASE);
-    const left = g(carPos.x + axisX.x * HALF_TRACK, carPos.z + axisX.z * HALF_TRACK);
-    const right = g(carPos.x - axisX.x * HALF_TRACK, carPos.z - axisX.z * HALF_TRACK);
-    const centre = g(carPos.x, carPos.z);
-    axisZ.set(axisZ.x * 2 * HALF_WHEELBASE, front - rear, axisZ.z * 2 * HALF_WHEELBASE).normalize();
-    axisX.set(axisX.x * 2 * HALF_TRACK, left - right, axisX.z * 2 * HALF_TRACK).normalize();
+    const front = g(x + axisZ.x * halfWheelbase, z + axisZ.z * halfWheelbase);
+    const rear = g(x - axisZ.x * halfWheelbase, z - axisZ.z * halfWheelbase);
+    const left = g(x + axisX.x * halfTrack, z + axisX.z * halfTrack);
+    const right = g(x - axisX.x * halfTrack, z - axisX.z * halfTrack);
+    const centre = g(x, z);
+    axisZ.set(axisZ.x * 2 * halfWheelbase, front - rear, axisZ.z * 2 * halfWheelbase).normalize();
+    axisX.set(axisX.x * 2 * halfTrack, left - right, axisX.z * 2 * halfTrack).normalize();
     axisY.crossVectors(axisZ, axisX).normalize();
     axisX.crossVectors(axisY, axisZ).normalize();
     basis.makeBasis(axisX, axisY, axisZ);
-    seatQuat.setFromRotationMatrix(basis);
+    quat.setFromRotationMatrix(basis);
     return Math.max((front + rear + left + right) / 4, centre) + 0.25;
   }
   const seatQuat = new THREE.Quaternion();
@@ -1057,6 +1078,7 @@ export async function createWorld({
   // ---------- Cameos: a model or a basecamp beside the road at each stop ----------
   const routeProbe = new THREE.Vector3();
   const placed = []; // { name, station, centre }, for ?debug
+  const keepOuts = []; // each base's ground footprint and trees, which a game road must stay off
   let rocket = null; // { base, height, radius } once the Electron stands at the summit
   let swap = null; // { before, after }: the return stop's cameo changes once the car has flown back
   const camps = [];
@@ -1240,6 +1262,7 @@ export async function createWorld({
       style: upright ? "pad" : "snow",
     });
     scene.add(built.object);
+    keepOuts.push({ centre: spot.centre.clone(), footprint: built.footprint, trees: built.trees });
     const base = built.top;
     const anchor = new THREE.Group();
     anchor.position.set(spot.centre.x, base, spot.centre.z);
@@ -1339,6 +1362,7 @@ export async function createWorld({
     if (anchor) pending.push({ anchor, model: cameo.model, late });
   }
 
+  const loadedModels = new Map(); // model url -> the cameo's object, for the game to borrow
   const loadCameo = (cameo) => loadProp({
     url: cameo.model,
     length: cameo.length && cameo.length * CAR_SCALE,
@@ -1353,10 +1377,12 @@ export async function createWorld({
         const [object, after] = await Promise.all([loadCameo(model), late && loadCameo(late)]);
         await renderer.compileAsync(object, camera, scene);
         anchor.add(object);
+        loadedModels.set(model.model, object);
         if (after) {
           await renderer.compileAsync(after, camera, scene);
           after.visible = false;
           anchor.add(after);
+          loadedModels.set(late.model, after);
           swap = { before: object, after };
         }
       } catch (error) {
@@ -1437,6 +1463,57 @@ export async function createWorld({
       return { min: Math.round(min * 10) / 10, at };
     },
     cameosReady,
+    /**
+     * Hands the car and camera to a game (js/game/race.js): after start(game), game.update(dt)
+     * runs each frame in place of the scroll-driven drive; stop() returns to the page. Also
+     * the pieces a game builds on.
+     */
+    play: {
+      start(handler) {
+        game = handler;
+        routeLine.visible = ghost.visible = flightLine.visible = glow.visible = false;
+        camera.clearViewOffset();
+      },
+      stop() {
+        game = null;
+        routeLine.visible = ghost.visible = true;
+        flightLine.visible = Boolean(flight);
+        camPos.copy(camera.position); // ease back to the page's shot from wherever the game left off
+        resize();
+      },
+      scene,
+      camera,
+      car,
+      thrusters,
+      route,
+      stations,
+      carScale: CAR_SCALE,
+      elevation: ground.elevation,
+      portrait: () => portrait,
+      clearView: clearLineOfSight,
+      /** True where a cameo's base (or a tree beside it) stands on the ground at x/z. */
+      keepOut(x, z) {
+        for (const k of keepOuts) {
+          if ((k.centre.x - x) ** 2 + (k.centre.z - z) ** 2 > 90 ** 2) continue;
+          if (insidePolygon(k.footprint, x, z)) return true;
+          if (k.trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 9)) return true;
+        }
+        return false;
+      },
+      /** Sets a vehicle down on the facets at x/z, heading along dirX/dirZ. Returns its height. */
+      seat(object, x, z, dirX, dirZ, halfWheelbase, halfTrack, lift = 0) {
+        const y = groundPoseAt(x, z, dirX, dirZ, halfWheelbase, halfTrack, object.quaternion) + lift;
+        object.position.set(x, y, z);
+        return y;
+      },
+      /** A copy of a cameo's model ({ model, length, ... } as in data/jobs.js), shared geometry. */
+      async vehicle(cameo) {
+        const loaded = loadedModels.get(cameo.model);
+        const object = loaded ? loaded.clone() : await loadCameo(cameo);
+        object.visible = true;
+        return object;
+      },
+    },
     /** Where each cameo stands, and how far out each stop's camera sits to fit it. */
     cameos: () => ({
       placed: placed.map(({ name, station, centre, why }) => ({ name, station, centre: centre.toArray().map(Math.round), why })),

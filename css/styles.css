@@ -431,6 +431,21 @@ main section > * { pointer-events: auto; }
   .stage__head .kicker, .roles__head .kicker { display: none; }
   .stage__title, .roles__heading { font-size: 1.8rem; margin-top: 0; }
 }
+.arcade {
+  align-self: flex-end; margin-bottom: auto;
+  width: min(320px, 100%); padding: 18px 20px; border-radius: 20px;
+}
+.arcade[hidden] { display: none; }
+.arcade__title { margin-top: 6px; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+.arcade__text { margin-top: 6px; font-size: 0.92rem; color: var(--ink-2); }
+.arcade__play {
+  margin-top: 14px; padding: 12px 22px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: #fff; font: 700 0.95rem/1 var(--sans);
+  transition: transform 0.4s var(--ease-out);
+}
+.arcade__play:hover { transform: translateY(-2px); }
+.arcade__play:disabled { opacity: 0.6; cursor: progress; }
+@media (max-width: 640px) { .arcade { align-self: stretch; width: auto; } }
 .pill { display: inline-flex; padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 0.92rem; text-decoration: none; transition: transform 0.4s var(--ease-out); }
 .pill:hover { transform: translateY(-2px); }
 /* ---------- Fallback without WebGL ---------- */

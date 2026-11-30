@@ -2,7 +2,8 @@
 
 Personal site of Cyrus Yu, Mechanical Engineering at the University of Waterloo: **https://cyrusyu.github.io**
 
-A scroll-driven 3D drive up a low-poly mountain, one stop per role.
+A scroll-driven 3D drive up a low-poly mountain, one stop per role, ending in Summit Run, a small
+racing game on the same mountain (`js/game/race.js`, loaded only when played).
 
 ## Run locally
 

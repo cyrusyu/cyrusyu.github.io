@@ -325,6 +325,39 @@ function readScroll(world, sections) {
 }
 
 /**
+ * The Summit Run card at the end of the page. The game reuses the loaded 3D world, so it
+ * only needs its own small module: fetched once the visitor scrolls near the end, so
+ * Play starts at once, and never fetched by visitors who don't get there.
+ */
+function initGame(world, lenis) {
+  const card = $("[data-arcade]");
+  const play = $("[data-play]");
+  const cameo = (id) => climb.find((job) => job.id === id)?.cameo;
+  const models = { lfa: cameo("toyota"), model3: cameo("tesla-project-management") };
+  if (!models.lfa || !models.model3) return;
+  card.hidden = false;
+  let game = null;
+  const load = () => (game ??= import("./game/race.js"));
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    load().catch(() => {});
+    observer.disconnect();
+  }, { rootMargin: "100% 0px" });
+  observer.observe(card);
+  play.addEventListener("click", async () => {
+    play.disabled = true;
+    try {
+      const { startGame } = await load();
+      play.disabled = false; // so focus can return to it when the game closes
+      await startGame({ world, lenis, stops: climb.slice(0, roadStops), models, returnFocus: play });
+    } catch (error) {
+      play.disabled = false;
+      console.error("Summit Run failed to start.", error);
+    }
+  });
+}
+
+/**
  * Shares of the screen the page covers over a stop shot: the header above, the job
  * card beside (wide layouts) or below (stacked layouts), and the timeline bar below.
  * The 3D view frames each stop's car and cameo in what's left.
@@ -472,7 +505,8 @@ async function boot() {
   const snapper = createSnapper({
     lenis: coarsePointer ? null : lenis,
     getPoints,
-    isEnabled: () => !document.querySelector("dialog[open]") && !window.__noSnap, // __noSnap: ?debug testing
+    // Off while a dialog is open or the game is running (__noSnap: ?debug testing).
+    isEnabled: () => !document.querySelector("dialog[open]") && !document.documentElement.classList.contains("is-playing") && !window.__noSnap,
   });
   const goToChapter = (i) => snapper.snapTo(chapterPoint(i));
   // Header links (and "Say hi") glide to their section instead of jumping.
@@ -494,6 +528,8 @@ async function boot() {
   // Stop shots frame around the job card and timeline, which are laid out only now.
   world.resize();
   headingFonts.catch(() => {}).then(() => world.resize());
+
+  initGame(world, lenis);
 
   window.addEventListener("resize", () => world.resize());
   window.addEventListener("pointermove", (event) => {
