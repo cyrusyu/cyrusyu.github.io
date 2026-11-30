@@ -1,0 +1,18 @@
+# Brands that fit build videos. Copy to sponsors.yaml and add contacts as you find them.
+# The pitch step only drafts emails for brands whose `fits` overlap the video's topics.
+- brand: PCB fab (e.g. PCBWay, JLCPCB, OSH Park)
+  contact: ""                   # sponsorship email from their creator/partner page
+  fits: [electronics, pcb, robotics]
+  notes: "Often sponsor small maker channels with free boards + cash; ask for both."
+- brand: 3D printer maker (e.g. Bambu Lab, Prusa, Elegoo)
+  contact: ""
+  fits: [3d printing, prototyping, cad]
+  notes: "Usually product-first. Product you keep is taxable income at fair market value."
+- brand: CAD / engineering software (e.g. Onshape, Fusion, SimScale)
+  contact: ""
+  fits: [cad, simulation, design]
+  notes: "Student/education programs; affiliate links are common."
+- brand: Components / tools (e.g. DigiKey, Adafruit, Pololu, iFixit)
+  contact: ""
+  fits: [electronics, motors, servos, tools]
+  notes: ""

@@ -1,0 +1,50 @@
+# Copy to config.yaml (git-ignored) and fill in.
+workspace: ./workspace          # inbox/, work/, ready/ and the queue live here
+
+channel:
+  name: "Your Channel"
+  niche: "mechanical engineering builds: robot arms, CAD, 3D printing, electronics"
+  voice: "plain, specific, a little dry; numbers over hype; no clickbait the video can't back up"
+
+claude:
+  model: claude-opus-5-5
+  effort: medium
+
+transcribe:
+  model: small.en               # faster-whisper model; medium.en is better on a GPU
+  device: auto                  # auto | cpu | cuda
+
+shorts:
+  per_video: 4                  # clips proposed per source video
+  min_seconds: 20
+  max_seconds: 58
+  caption_font: "Inter"         # any font installed on your machine
+
+# When approved items go out (local time). The publisher fills the next free slot.
+schedule:
+  timezone: America/Toronto
+  slots: ["12:30", "18:30"]
+  long_form_days: [sat]        # long-form only on these days
+
+platforms:
+  youtube:
+    enabled: true
+    client_secrets: secrets/youtube_client_secret.json
+    token: secrets/youtube.json.token
+    category_id: "28"           # Science & Technology
+    made_for_kids: false
+    unaudited: true             # until YouTube approves your API audit, uploads stay private drafts
+  instagram:
+    enabled: false              # needs a public URL for each video, see README
+    user_id: ""
+    access_token_env: IG_ACCESS_TOKEN
+    public_base_url: ""         # e.g. https://<bucket>.r2.dev/  (ready/ is synced here)
+  tiktok:
+    enabled: true
+    mode: handoff               # handoff = files + caption land in ready/tiktok/ for the phone app
+
+sponsors:
+  file: sponsors.yaml
+  your_name: "Your Name"
+  your_email: "you@example.com"
+  media_kit_url: ""

@@ -1,0 +1,7 @@
+# Footage, renders and credentials never go in git
+workspace/
+config.yaml
+secrets/
+*.json.token
+__pycache__/
+.pytest_cache/
