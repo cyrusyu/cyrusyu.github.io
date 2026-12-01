@@ -22,26 +22,35 @@ workspace/inbox/build.mp4   ──►  transcribe (local Whisper, free)
 
 Your part per video: drop the file in the inbox, then spend about 5 minutes on the review page.
 
-## PARTVILLE: short-form that needs no filming
+## MILE ZERO: the 3D story series
 
-`episodes/*.json` are scripts for **PARTVILLE**, an 8-bit town where every machine part is a resident
-("In this town, the ratchet never looks back."). The renderer draws every frame with code: real
-kinematics, pixel faces, a typewriter dialog box, and synthesized chiptune and blips. A 20-second
-episode renders in about 4 seconds, costs nothing, and needs no AI video service.
+`series/mile-zero/` holds a serialized short-form show. On an empty highway at night stands a vending
+machine that sells what you can't buy anywhere else, and every item costs one coin with your face on it.
+Episodes are numbered by customer (`#037`, `#038`, ...), run 35–55 seconds, and end on a cliffhanger.
+
+- `bible.md` is the series bible: the characters, the rules of the world, the season arc and the secret
+  (for writers only).
+- `episodes/*.json` are scripts: who arrives, what they buy, and every line, event and camera shot.
+
+Everything is generated locally and for free:
+
+| Piece | How |
+|---|---|
+| 3D | Three.js in headless Chromium (`renderer/`): a low-poly set, characters, vehicles and 14 camera shots |
+| Voices | Kokoro-82M (Apache-2.0, commercial use allowed). The machine's voice gets its own speaker-in-a-box treatment |
+| Music + sound | Synthesised in `creator/milezero/score.py`: the theme, the machine's three-note chime, "ka-chunk", the counter tick |
+| Captions | Burned in: amber for the machine, white for the customer, plus a "CUSTOMER #038" end card |
 
 ```sh
-python -m creator render-episodes                 # render any new scripts into the review queue
-python -m creator draft-episodes --count 5        # Claude writes 5 more scripts (~$0.01 each)
-python -m creator draft-episodes --ideas "torque wrench, bike derailleur"
+(cd renderer && npm install && npx playwright install chromium)   # one time
+python -m creator setup-voices                                     # one time, ~120 MB
+python -m creator render-episodes                                  # render new scripts into the review queue
+python -m creator draft-episodes --count 5                         # Claude writes the next 5 (a few cents)
 ```
 
-To skip API costs entirely, ask Claude (chat or Claude Code) to write a spec next to the existing ones.
-The format is documented at the top of `creator/eightbit/episode.py`. While `run` is going, new specs
-render on their own and show up on the review page.
-
-Mechanisms the renderer can animate: `gears`, `ratchet`, `slider_crank`, `cam`, `belt`. Adding one means
-writing one class in `creator/eightbit/mechanisms.py` with its physics, `draw` and `anchors` (where the
-faces go).
+Rendering uses your GPU when you set `MZ_GPU=1`; without a GPU it falls back to software rendering,
+which is several times slower but works anywhere. To skip API costs, paste `bible.md` and the latest
+episode into Claude chat and ask for the next JSON file.
 
 ## One-time setup (about 1–2 hours)
 

@@ -1,0 +1,10 @@
+{
+  "name": "mile-zero-renderer",
+  "private": true,
+  "type": "module",
+  "description": "Renders MILE ZERO episodes frame by frame with Three.js in headless Chromium",
+  "dependencies": {
+    "playwright": "1.63.0",
+    "three": "^0.149.0"
+  }
+}

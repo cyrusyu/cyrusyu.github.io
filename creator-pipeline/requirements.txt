@@ -3,5 +3,7 @@ faster-whisper>=1.1
 google-api-python-client>=2.150
 google-auth-oauthlib>=1.2
 PyYAML>=6.0
+kokoro-onnx>=0.4
+numpy>=1.26
 requests>=2.32
 pytest>=8.0

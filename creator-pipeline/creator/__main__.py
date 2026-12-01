@@ -6,8 +6,9 @@
   publish             push approved items whose time has come (cron-safe)
   status              counts per status, and anything that failed
   youtube-login       one-time OAuth for your channel
-  draft-episodes      Claude writes new PARTVILLE scripts into episodes/  [--count 3] [--ideas "..."]
-  render-episodes     render new scripts in episodes/ (or one: render-episodes episodes/06-x.json)
+  setup-voices        download the free voice model (one time, ~120 MB)
+  draft-episodes      Claude writes the next MILE ZERO scripts  [--count 3] [--ideas "..."]
+  render-episodes     render new scripts (or one: render-episodes series/mile-zero/episodes/040-x.json)
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from .queue import FAILED, Queue
 def main() -> None:
     ap = argparse.ArgumentParser(prog="creator", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["run", "review", "ingest", "publish", "status", "youtube-login",
-                                           "draft-episodes", "render-episodes"])
+                                           "draft-episodes", "render-episodes", "setup-voices"])
     ap.add_argument("video", nargs="?")
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--notes")
@@ -42,9 +43,13 @@ def main() -> None:
             ap.error("ingest needs a VIDEO path")
         notes = Path(a.notes).read_text() if a.notes else ""
         pipeline.ingest(cfg, Path(a.video).resolve(), notes, long_form=not a.raw)
+    elif a.command == "setup-voices":
+        from .milezero import voices
+        voices.download(cfg.path("voices.model_dir", "models"))
+        print("voice model ready")
     elif a.command == "draft-episodes":
-        from .eightbit import writer
-        for p in writer.draft(cfg, pipeline.episodes_dir(cfg), a.count, a.ideas):
+        from .milezero import writer
+        for p in writer.draft(cfg, pipeline.series_dir(cfg), a.count, a.ideas):
             print(f"wrote {p}")
     elif a.command == "render-episodes":
         if a.video:

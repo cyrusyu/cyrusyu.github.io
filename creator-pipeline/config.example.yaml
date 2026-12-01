@@ -8,14 +8,16 @@ channel:
 
 claude:
   model: claude-opus-5-5
-  effort: low                   # scripts are short; low effort keeps token use (and cost) down
+  effort: medium                # story quality matters; one call writes several episodes, so cost stays at cents
 
 transcribe:
   model: small.en               # faster-whisper model; medium.en is better on a GPU
   device: auto                  # auto | cpu | cuda
 
-episodes:
-  dir: ./episodes               # PARTVILLE scripts; new ones render automatically while `run` is going
+series:
+  dir: ./series/mile-zero       # bible.md + episodes/*.json; new scripts render automatically during `run`
+voices:
+  model_dir: ./models           # Kokoro voice model (python -m creator setup-voices)
 
 shorts:
   per_video: 4                  # clips proposed per source video
