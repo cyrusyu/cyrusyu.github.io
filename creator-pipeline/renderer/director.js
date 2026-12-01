@@ -133,7 +133,7 @@
     });
     M.a0 = new T.Mesh(new T.IcosahedronGeometry(0.06, 1), new T.MeshStandardMaterial({ color: 0x220018, emissive: 0xff3df0, emissiveIntensity: 1.2, flatShading: true }));
     M.a0.position.copy(SLOTS.A0); g.add(M.a0);
-    M.a0Light = new T.PointLight(0xff3df0, 0.3, 2.5, 2); M.a0Light.position.copy(SLOTS.A0).add(v3(0, 0, 0.15)); g.add(M.a0Light);
+    M.a0Light = new T.PointLight(0xff3df0, 0.3, 1.1, 2); M.a0Light.position.copy(SLOTS.A0).add(v3(0, 0, 0.15)); g.add(M.a0Light);
 
     // coin vault on the floor of the display: only visible once the door opens
     M.coins = new T.Group(); g.add(M.coins);
@@ -175,7 +175,7 @@
     sg.position.set(0, 2.36, 0.46); g.add(sg);
     const sgb = box(1.24, 0.34, 0.1, mat(0x141418)); sgb.position.set(0, 2.36, 0.4); g.add(sgb);
 
-    M.light = new T.PointLight(0xa8ecff, 2.6, 8, 1.6); M.light.position.set(-0.2, 1.3, 1.1); g.add(M.light);
+    M.light = new T.PointLight(0xa8ecff, 2.2, 9, 1.6); M.light.position.set(-0.2, 1.3, 1.9); g.add(M.light);
     const pool = canvasTex(128, 128);
     const pg = pool.g.createRadialGradient(64, 64, 4, 64, 64, 64);
     pg.addColorStop(0, "rgba(150,230,255,0.45)"); pg.addColorStop(1, "rgba(150,230,255,0)");
@@ -463,11 +463,11 @@
 
     let a0 = 0.3 + 0.15 * Math.sin(t * 2.2);
     ev("a0_glow").forEach((e) => { if (t > e.t) a0 += 1.6 * Math.exp(-(t - e.t - 0.6) * (t - e.t - 0.6) * 0.8) * clamp((t - e.t) / 0.3); });
-    M.a0Light.intensity = a0; M.a0.material.emissiveIntensity = 1 + a0; M.a0.rotation.y = t * 0.8;
+    M.a0Light.intensity = a0; M.a0.material.emissiveIntensity = 0.6 + a0 * 0.5; M.a0.rotation.y = t * 0.8;
 
     let lightK = 1 + 0.03 * Math.sin(t * 37) * Math.sin(t * 13);
     ev("lights_flicker").forEach((e) => { if (t > e.t && t < e.t + e.dur) lightK *= hash(Math.floor(t * 14)) > 0.45 ? 1 : 0.15; });
-    M.light.intensity = 2.6 * lightK; M.backMat.emissiveIntensity = 0.85 * lightK;
+    M.light.intensity = 2.2 * lightK; M.backMat.emissiveIntensity = 0.85 * lightK;
 
     const door = first("door_open");
     if (door) M.door.rotation.y = -1.75 * smooth((t - door.t) / door.dur);
@@ -508,7 +508,7 @@
         C.truck.visible = true; const k = (t - pass.t) / pass.dur;
         C.truck.position.set(lerp(70, -70, k), 0, -1.8); C.truck.rotation.y = Math.PI;
       }
-      if (frozen) { C.truck.visible = true; C.truck.position.set(14, 0, 1.8); C.truck.rotation.y = 0; }
+      if (frozen) { C.truck.visible = true; C.truck.position.set(9, 0, -1.8); C.truck.rotation.y = Math.PI; }
     }
     const lampOn = ev("lights_flicker").some((e) => t > e.t && t < e.t + e.dur && hash(Math.floor(t * 11) + 3) > 0.5);
     world.lampLight.intensity = lampOn ? 4 : 0;
@@ -530,11 +530,11 @@
       case "screen": from = m(0.78, 1.66, 1.05); to = m(0.36, 1.53, 0.45); fov = 46; push = 0.18; break;
       case "customer": from = m(0.78, 1.45, 0.58); to = head.clone().add(v3(0, -0.06, 0)); fov = 50; push = 0.12; break;
       case "ots": from = m(1.05, 1.95, 2.55); to = m(-0.1, 1.4, 0.45); fov = 46; break;
-      case "hand": from = m(1.15, 1.55, 0.55); to = hand.clone(); fov = 40; push = 0.15; break;
+      case "hand": from = hand.clone().add(v3(0.3, 0.1, -0.3)); to = hand.clone(); fov = 42; push = 0.1; break;
       case "slot": from = m(0.95, 1.15, 0.95); to = m(0.38, 0.92, 0.45); fov = 42; push = 0.15; break;
-      case "tray": from = m(-0.5, 0.62, 1.2); to = m(-0.2, 0.38, 0.46); fov = 44; push = 0.15; break;
+      case "tray": from = m(-0.6, 0.85, 1.6); to = m(-0.2, 0.45, 0.46); fov = 46; push = 0.12; break;
       case "counter": from = m(0.0, 1.85, 3.4); to = m(0.0, 2.3, 0.45); fov = 44; push = 0.22; break;
-      case "a0": from = m(-0.75, 1.9, 1.05); to = m(-0.47, 1.85, 0.34); fov = 40; push = 0.22; break;
+      case "a0": from = m(-0.2, 1.7, 1.35); to = m(-0.42, 1.8, 0.34); fov = 32; push = 0.25; break;
       case "road": from = v3(-9, 0.7, 4.2); to = v3(4, 1.4, -1.5); fov = 52; push = 0.05; break;
       case "inside": from = m(0.9, 1.3, 1.2); to = m(-0.25, 0.95, 0.3); fov = 46; push = 0.15; break;
       case "top": from = m(0.2, 13, 4.5); to = m(0, 0, 1.2); fov = 50; push = 0.1; break;

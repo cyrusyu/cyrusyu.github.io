@@ -242,8 +242,8 @@ def captions(spec: dict, stems: dict, path: Path) -> Path:
             lines.append(f"Dialogue: 1,{_ts(t)},{_ts(t + d)},{style},{{\\fad(40,0)}}{text}")
             t += d
     e = stems["end_t"] + 1.2
-    lines.append(f"Dialogue: 2,{_ts(e)},{_ts(stems['duration'])},End,{{\\fad(250,0)\\pos(540,820)}}CUSTOMER #{n + 1:03d}")
-    lines.append(f"Dialogue: 2,{_ts(e + 0.5)},{_ts(stems['duration'])},EndSub,{{\\fad(250,0)\\pos(540,930)}}is already on the way")
+    lines.append(f"Dialogue: 2,{_ts(e)},{_ts(stems['duration'])},End,{{\\fad(250,0)\\pos(540,1150)}}CUSTOMER #{n + 1:03d}")
+    lines.append(f"Dialogue: 2,{_ts(e + 0.5)},{_ts(stems['duration'])},EndSub,{{\\fad(250,0)\\pos(540,1260)}}is already on the way")
     path.write_text("\n".join(lines) + "\n")
     return path
 
