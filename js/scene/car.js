@@ -11,7 +11,7 @@ import { mergeStatic } from "./merge.js";
 export const MODEL = {
   // Versioned with the release (and in index.html's preload): the file is meshopt-compressed,
   // so an older cached loader without the decoder must never be handed it.
-  url: "assets/models/miata.glb?v=2026-11-30b",
+  url: "assets/models/miata.glb?v=2026-11-30c",
   lengthMetres: 3.97, // NA Miata overall length; the model is scaled to match
   rotationY: 0, // radians; the car must face +Z after this rotation
   wheelPattern: /^wheel(_\d+)?$/, // the Sketchfab model's four wheel nodes

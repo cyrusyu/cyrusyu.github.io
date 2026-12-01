@@ -180,7 +180,7 @@ function createSnow(count) {
  * Builds the whole 3D world.
  * @param {Object} options
  * @param {HTMLCanvasElement} options.canvas
- * @param {{ segments: number, shadowSize: number, pixelRatio: number, snow: number }} options.quality
+ * @param {{ segments: number, shadowSize: number, pixelRatio: number, snow: number, hardShadows?: boolean }} options.quality
  * @param {number} options.stopCount  Stops along the road.
  * @param {number} [options.returnTo]  Road stop the car flies back to from the summit
  *   in a final chapter (the same company again, later), or -1 for no flight.
@@ -200,12 +200,15 @@ export async function createWorld({
     timings.push([label, Math.round(performance.now())]);
     report(fraction, label);
   };
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
+  // A standard depth buffer: the logarithmic one wrote depth per pixel and disabled the GPU's
+  // early depth test, which cost ~2.7x the frame time on integrated graphics for no visible gain.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.62;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Soft shadow filtering takes many samples per pixel; integrated graphics get the cheaper kind.
+  renderer.shadowMap.type = quality.hardShadows ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
@@ -710,16 +713,33 @@ export async function createWorld({
     into.target.lerp(other.target, weight);
   }
 
-  // Drops the render resolution on slower GPUs, a step at a time, never below 1x.
-  let pixelRatio = quality.pixelRatio;
+  // Render resolution follows the frame rate: a step down when frames run long (under ~48 fps),
+  // a step back up after a few seconds of full speed. A level that proved too slow becomes
+  // the ceiling, so it never flickers between two resolutions.
+  const STEP = 0.125;
+  let ceiling = quality.pixelRatio;
+  const floor = Math.min(ceiling, 0.75);
+  let pixelRatio = ceiling;
   let slowTime = 0;
+  let fastTime = 0;
+  let sinceRaise = Infinity;
+  function setRatio(next) {
+    pixelRatio = next;
+    renderer.setPixelRatio(pixelRatio);
+    resize();
+    slowTime = 0;
+    fastTime = 0;
+  }
   function adaptResolution(dt) {
-    slowTime = dt > 1 / 32 ? slowTime + dt : Math.max(0, slowTime - dt * 0.5);
-    if (slowTime > 1.5 && pixelRatio > 1) {
-      pixelRatio = Math.max(1, pixelRatio - 0.25);
-      renderer.setPixelRatio(pixelRatio);
-      resize();
-      slowTime = 0;
+    sinceRaise += dt;
+    slowTime = dt > 1 / 48 ? slowTime + dt : Math.max(0, slowTime - dt);
+    fastTime = dt < 1 / 55 ? fastTime + dt : 0;
+    if (slowTime > 0.6 && pixelRatio > floor) {
+      if (sinceRaise < 4) ceiling = pixelRatio - STEP; // just raised and already slow: stay below
+      setRatio(Math.max(floor, pixelRatio - STEP));
+    } else if (fastTime > 5 && pixelRatio < ceiling) {
+      setRatio(Math.min(ceiling, pixelRatio + STEP));
+      sinceRaise = 0;
     }
   }
 
@@ -761,7 +781,8 @@ export async function createWorld({
     return value + Math.sign(gap) * step;
   }
 
-  function update(dt, { reducedMotion = false, driveDt = dt, instant = false } = {}) {
+  // `adapt: false` when the caller deliberately skips frames (a slower frame isn't a slow GPU).
+  function update(dt, { reducedMotion = false, driveDt = dt, instant = false, adapt = true } = {}) {
     clock += dt;
 
     // A game in progress drives the car and camera itself; the world keeps the weather going.
@@ -898,7 +919,7 @@ export async function createWorld({
     snow.update(dt, camera, reducedMotion ? 0 : 0.85);
     clouds.update(reducedMotion ? 0 : dt, camera);
     updateCameos(dt, reducedMotion);
-    adaptResolution(dt);
+    if (adapt) adaptResolution(dt);
     renderer.render(scene, camera);
   }
 
@@ -1439,6 +1460,7 @@ export async function createWorld({
 
   return {
     state,
+    renderer, // for ?debug profiling
     stations,
     stationPoints,
     projectsPeak,

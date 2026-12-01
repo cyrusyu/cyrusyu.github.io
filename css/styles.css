@@ -56,6 +56,12 @@ img { display: block; max-width: 100%; }
   backdrop-filter: blur(12px) saturate(1.4);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 20px 50px -20px rgba(11, 26, 42, 0.35);
 }
+/* Integrated graphics: blurring a whole panel over the moving 3D scene costs a lot every frame,
+   so the large panels get a denser frost instead of live blur (small glass keeps its blur). */
+.low-power .roles__panel, .low-power .projects__panel {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: rgba(240, 245, 250, 0.9);
+}
 
 .kicker {
   font: 600 0.74rem/1 var(--mono);

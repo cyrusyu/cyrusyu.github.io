@@ -15,9 +15,17 @@ export async function loadProp({ url, length, height, scale = 1 }) {
   const gltf = await loader.loadAsync(url);
   const model = mergeStatic(gltf.scene); // a few draw calls instead of dozens
   model.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
+    if (!child.isMesh) return;
+    child.castShadow = true;
+    child.receiveShadow = true;
+    // Transmissive glass makes three.js render the whole scene a second time, every frame,
+    // just so it can be seen through. At cameo size plain transparent glass looks the same.
+    for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+      if (!(material.transmission > 0)) continue;
+      material.opacity = Math.min(material.opacity, 1 - material.transmission * 0.65);
+      material.transparent = true;
+      material.depthWrite = false;
+      material.transmission = 0;
     }
   });
 

@@ -14,7 +14,7 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
   // Light on phones: their browsers give a page little graphics memory beside the main scene.
   const phone = window.matchMedia("(pointer: coarse)").matches;
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !phone, powerPreference: "low-power" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // it draws beside the full scene
   // If the browser reclaims this context, stop drawing rather than throw every frame.
   let lost = false;
   canvas.addEventListener("webglcontextlost", (event) => {

@@ -5,6 +5,7 @@ import Lenis from "lenis";
 import { jobs } from "../data/jobs.js";
 import { formatMonth, isCurrent, monthIndex } from "./dates.js";
 import { countEvent, startAnalytics } from "./analytics.js";
+import { emailAddress } from "./contact.js";
 import { renderProjects } from "./projects.js";
 import { createTimeline } from "./ui/timeline.js";
 import { renderRoles } from "./ui/roles.js";
@@ -106,18 +107,31 @@ function renderCurrently() {
   $("[data-currently]").hidden = false;
 }
 
+/**
+ * Integrated laptop graphics (Intel UHD / Iris and the like) can't fill a high-DPI screen
+ * with the full scene at 60 fps, so they start at 1x resolution with lighter shadows rather
+ * than starting high and waiting for the frame rate to drop. Browsers that hide the GPU
+ * name get the normal settings, and the adaptive resolution in the world takes over.
+ */
+function lowPowerGpu() {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    const info = gl?.getExtension("WEBGL_debug_renderer_info");
+    const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "";
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return /intel|iris|uhd graphics|hd graphics|swiftshader|llvmpipe|microsoft basic/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
 // ---------- Contact ----------
 
 /**
- * The address never appears in the page source: it's stored scrambled here, written into the
- * page only once a visitor scrolls to the contact section, and the mailto: link is built only
- * when it's used. Harvesters read the raw HTML (or never scroll), so they find nothing.
+ * The email button copies the address; the status line confirms (or shows the address). The
+ * address (js/contact.js) is written into the page only once a visitor scrolls to the contact
+ * section, and the mailto: link is built only when it's used, so harvesters find nothing.
  */
-const EMAIL_KEY = [61, 145, 92, 226, 7, 168];
-const EMAIL_CODES = [94, 232, 46, 151, 116, 209, 72, 166, 111, 162, 96, 197, 92, 248, 48, 204, 100, 199, 80];
-const emailAddress = () => String.fromCharCode(...EMAIL_CODES.map((code, i) => code ^ EMAIL_KEY[i % EMAIL_KEY.length]));
-
-/** The email button copies the address; the status line confirms (or shows the address). */
 function initCopyEmail() {
   const button = $("[data-copy-email]");
   const label = $("[data-copy-label]");
@@ -470,6 +484,9 @@ async function boot() {
   gsap.ticker.add(loaderTicker);
 
   let world = null;
+  // Integrated graphics: lighter scene settings, and no live blur behind the big panels (CSS).
+  const lowPower = !isSmall && lowPowerGpu();
+  document.documentElement.classList.toggle("low-power", lowPower);
   try {
     if (!canvas.getContext("webgl2")) throw new Error("WebGL2 unavailable");
     const { createWorld } = await import("./scene/world.js");
@@ -483,7 +500,9 @@ async function boot() {
       frameCover,
       quality: isSmall
         ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900 }
-        : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 1600 },
+        : lowPower
+          ? { segments: 260, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1), snow: 1100, hardShadows: true }
+          : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 1600 },
       onProgress: (fraction, label) => loader.set(fraction * 0.95, label),
     });
   } catch (error) {
@@ -605,6 +624,7 @@ async function boot() {
 
   let last = performance.now();
   let summitBlend = 0;
+  let halfRate = false;
   gsap.ticker.add(() => {
     const now = performance.now();
     // A full-screen photo viewer hides the scene: stop drawing it (and re-blurring the
@@ -613,6 +633,12 @@ async function boot() {
       last = now;
       return;
     }
+    // On integrated graphics, parked on the projects panel (the camera still, only snow and
+    // clouds drifting behind it), the scene redraws every other frame: the live arm and the
+    // panels in front get the GPU time instead.
+    const parked = lowPower && world.state.projects > 0.98 && world.state.contact < 0.02 && Math.abs(lenis?.velocity ?? 0) < 0.01;
+    halfRate = parked && !halfRate;
+    if (halfRate) return;
     const elapsed = (now - last) / 1000;
     const dt = Math.min(0.05, elapsed);
     last = now;
@@ -636,7 +662,7 @@ async function boot() {
       contact: s.contact,
     });
     // The car uses real elapsed time, so a slow frame rate never slows the drive itself.
-    world.update(dt, { reducedMotion, driveDt: Math.min(0.25, elapsed), instant: Boolean(window.__instantDrive) });
+    world.update(dt, { reducedMotion, driveDt: Math.min(0.25, elapsed), instant: Boolean(window.__instantDrive), adapt: !parked });
     timeline.update(follow.progress, s.active);
     showCard(s.stageVisible ? s.active : -1);
     placePins(s);

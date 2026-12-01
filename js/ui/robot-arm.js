@@ -52,7 +52,8 @@ const toPolar = (x, z) => ({ angle: Math.atan2(z, -x), reach: Math.hypot(x, z) }
 export async function createRobotArm(canvas, { url, reducedMotion = false, paused = () => false, onHint = () => {} }) {
   const phone = window.matchMedia("(pointer: coarse)").matches;
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !phone, powerPreference: "low-power" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1.5 : 2));
+  // It draws beside the full scene: capped, and 1x on integrated graphics (app.js sets .low-power).
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, document.documentElement.classList.contains("low-power") ? 1 : 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   let lost = false;
   canvas.addEventListener("webglcontextlost", (event) => {
@@ -205,16 +206,25 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
     }
     return false;
   }
-  /** The angle at which one finger first touches: coarse steps, then bisection to ~0.1 mm. */
-  function fingerContact(finger, obj, g) {
+  /**
+   * The angle at which one finger first touches: coarse steps, then bisection to ~0.1 mm.
+   * Yields after every surface test, so the caller can spread the work across frames.
+   */
+  function* fingerContact(finger, obj, g) {
     let free = 0.45;
-    while (free > -0.7 && !touches(finger, obj, free - 0.03, g)) free -= 0.03;
+    while (free > -0.7) {
+      const touching = touches(finger, obj, free - 0.03, g);
+      yield;
+      if (touching) break;
+      free -= 0.03;
+    }
     if (free <= -0.7) return -0.7;
     let hit = free - 0.03;
     while (free - hit > 0.001) {
       const mid = (free + hit) / 2;
       if (touches(finger, obj, mid, g)) hit = mid;
       else free = mid;
+      yield;
     }
     return free;
   }
@@ -228,10 +238,13 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
    */
   function* settleGrip(obj, below, turn) {
     const g = { below, c: Math.cos(turn), s: Math.sin(turn), ox: 0, oz: 0 };
-    // Yields between rounds so the work spreads over frames while the arm travels.
-    const angles = () => fingerPoints.map((f) => fingerContact(f, obj, g));
-    let thetas = angles();
-    yield;
+    // Yields between surface tests so the work spreads over frames while the arm travels.
+    const angles = function* () {
+      const out = [];
+      for (const f of fingerPoints) out.push(yield* fingerContact(f, obj, g));
+      return out;
+    };
+    let thetas = yield* angles();
     let step = 0.004;
     for (let i = 0; i < 10 && step > 0.0004; i++) {
       const first = thetas.indexOf(Math.max(...thetas));
@@ -240,8 +253,7 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
       const before = { ox: g.ox, oz: g.oz, worst: Math.max(...thetas) };
       g.ox -= fingerDirs[first].x * step;
       g.oz -= fingerDirs[first].y * step;
-      const next = angles();
-      yield;
+      const next = yield* angles();
       if (Math.max(...next) > before.worst - 0.001) {
         Object.assign(g, { ox: before.ox, oz: before.oz });
         step /= 2;
@@ -675,7 +687,9 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
       const k = 1 - Math.exp(-dt * 6);
       for (const key of ["angle", "reach", "y"]) tool[key] += (aim[key] - tool[key]) * k;
     }
-    if (tasks.length) {
+    // Background work (the grip solver) gets a few milliseconds a frame, never a long stall.
+    const budget = performance.now() + 4;
+    while (tasks.length && performance.now() < budget) {
       const step = tasks[0].generator.next();
       if (step.done) tasks.shift().resolve(step.value);
     }
