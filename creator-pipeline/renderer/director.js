@@ -176,6 +176,8 @@
     const sgb = box(1.24, 0.34, 0.1, mat(0x141418)); sgb.position.set(0, 2.36, 0.4); g.add(sgb);
 
     M.light = new T.PointLight(0xa8ecff, 2.2, 9, 1.6); M.light.position.set(-0.2, 1.3, 1.9); g.add(M.light);
+    // the screen's glow: lights customers' faces from the machine's side
+    M.faceLight = new T.PointLight(0xffd7a8, 0.9, 2.6, 2); M.faceLight.position.set(0.25, 1.55, 0.75); g.add(M.faceLight);
     const pool = canvasTex(128, 128);
     const pg = pool.g.createRadialGradient(64, 64, 4, 64, 64, 64);
     pg.addColorStop(0, "rgba(150,230,255,0.45)"); pg.addColorStop(1, "rgba(150,230,255,0)");
