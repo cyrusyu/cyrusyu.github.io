@@ -442,12 +442,9 @@ function liveStage(project, spread) {
       console.warn("Robot arm model unavailable:", error);
     }
   };
-  const observer = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return;
-    observer.disconnect();
-    if (!document.documentElement.classList.contains("no-webgl")) start();
-  }, { rootMargin: "300px" });
-  observer.observe(stage);
+  // Started at once, alongside the mountain's own loading: setting up a WebGL context and
+  // parsing the model when it scrolls into view would stall the scroll for a few frames.
+  if ("WebGL2RenderingContext" in window) start();
   return stage;
 }
 

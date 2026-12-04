@@ -18,9 +18,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.css">
   <!-- Release version (?v=): bump it on every deploy, here and in the import map below, so a
        browser never mixes this release's files with older cached ones. -->
-  <link rel="stylesheet" href="css/styles.css?v=2026-11-30c">
-  <link rel="stylesheet" href="css/timeline.css?v=2026-11-30c">
-  <link rel="stylesheet" href="css/roles.css?v=2026-11-30c">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-03">
+  <link rel="stylesheet" href="css/timeline.css?v=2026-12-03">
+  <link rel="stylesheet" href="css/roles.css?v=2026-12-03">
   <!-- The import map must come before any module loads, including modulepreloads. -->
   <script type="importmap">
     {
@@ -31,31 +31,31 @@
         "gsap/ScrollTrigger": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/ScrollTrigger.js",
         "gsap/SplitText": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/SplitText.js",
         "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.mjs",
-        "./data/jobs.js": "./data/jobs.js?v=2026-11-30c",
-        "./data/projects.js": "./data/projects.js?v=2026-11-30c",
-        "./js/dates.js": "./js/dates.js?v=2026-11-30c",
-        "./js/projects.js": "./js/projects.js?v=2026-11-30c",
-        "./js/analytics.js": "./js/analytics.js?v=2026-11-30c",
-        "./js/contact.js": "./js/contact.js?v=2026-11-30c",
-        "./js/ui/roles.js": "./js/ui/roles.js?v=2026-11-30c",
-        "./js/ui/snap.js": "./js/ui/snap.js?v=2026-11-30c",
-        "./js/ui/timeline.js": "./js/ui/timeline.js?v=2026-11-30c",
-        "./js/ui/turntable.js": "./js/ui/turntable.js?v=2026-11-30c",
-        "./js/ui/robot-arm.js": "./js/ui/robot-arm.js?v=2026-11-30c",
-        "./js/ui/robot-arm-props.js": "./js/ui/robot-arm-props.js?v=2026-11-30c",
-        "./js/game/race.js": "./js/game/race.js?v=2026-11-30c",
-        "./js/scene/world.js": "./js/scene/world.js?v=2026-11-30c",
-        "./js/scene/terrain.js": "./js/scene/terrain.js?v=2026-11-30c",
-        "./js/scene/route.js": "./js/scene/route.js?v=2026-11-30c",
-        "./js/scene/car.js": "./js/scene/car.js?v=2026-11-30c",
-        "./js/scene/miata-standin.js": "./js/scene/miata-standin.js?v=2026-11-30c",
-        "./js/scene/clouds.js": "./js/scene/clouds.js?v=2026-11-30c",
-        "./js/scene/ranges.js": "./js/scene/ranges.js?v=2026-11-30c",
-        "./js/scene/thrusters.js": "./js/scene/thrusters.js?v=2026-11-30c",
-        "./js/scene/props.js": "./js/scene/props.js?v=2026-11-30c",
-        "./js/scene/merge.js": "./js/scene/merge.js?v=2026-11-30c",
-        "./js/scene/base.js": "./js/scene/base.js?v=2026-11-30c",
-        "./js/scene/basecamp.js": "./js/scene/basecamp.js?v=2026-11-30c"
+        "./data/jobs.js": "./data/jobs.js?v=2026-12-03",
+        "./data/projects.js": "./data/projects.js?v=2026-12-03",
+        "./js/dates.js": "./js/dates.js?v=2026-12-03",
+        "./js/projects.js": "./js/projects.js?v=2026-12-03",
+        "./js/analytics.js": "./js/analytics.js?v=2026-12-03",
+        "./js/contact.js": "./js/contact.js?v=2026-12-03",
+        "./js/ui/roles.js": "./js/ui/roles.js?v=2026-12-03",
+        "./js/ui/snap.js": "./js/ui/snap.js?v=2026-12-03",
+        "./js/ui/timeline.js": "./js/ui/timeline.js?v=2026-12-03",
+        "./js/ui/turntable.js": "./js/ui/turntable.js?v=2026-12-03",
+        "./js/ui/robot-arm.js": "./js/ui/robot-arm.js?v=2026-12-03",
+        "./js/ui/robot-arm-props.js": "./js/ui/robot-arm-props.js?v=2026-12-03",
+        "./js/game/race.js": "./js/game/race.js?v=2026-12-03",
+        "./js/scene/world.js": "./js/scene/world.js?v=2026-12-03",
+        "./js/scene/terrain.js": "./js/scene/terrain.js?v=2026-12-03",
+        "./js/scene/route.js": "./js/scene/route.js?v=2026-12-03",
+        "./js/scene/car.js": "./js/scene/car.js?v=2026-12-03",
+        "./js/scene/miata-standin.js": "./js/scene/miata-standin.js?v=2026-12-03",
+        "./js/scene/clouds.js": "./js/scene/clouds.js?v=2026-12-03",
+        "./js/scene/ranges.js": "./js/scene/ranges.js?v=2026-12-03",
+        "./js/scene/thrusters.js": "./js/scene/thrusters.js?v=2026-12-03",
+        "./js/scene/props.js": "./js/scene/props.js?v=2026-12-03",
+        "./js/scene/merge.js": "./js/scene/merge.js?v=2026-12-03",
+        "./js/scene/base.js": "./js/scene/base.js?v=2026-12-03",
+        "./js/scene/basecamp.js": "./js/scene/basecamp.js?v=2026-12-03"
       }
     }
   </script>
@@ -65,16 +65,16 @@
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/Line2.js" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineGeometry.js" crossorigin>
-  <link rel="modulepreload" href="js/scene/world.js?v=2026-11-30c">
-  <link rel="modulepreload" href="js/scene/terrain.js?v=2026-11-30c">
-  <link rel="modulepreload" href="js/scene/route.js?v=2026-11-30c">
-  <link rel="modulepreload" href="js/scene/car.js?v=2026-11-30c">
-  <link rel="preload" href="assets/models/miata.glb?v=2026-11-30c" as="fetch" crossorigin>
+  <link rel="modulepreload" href="js/scene/world.js?v=2026-12-03">
+  <link rel="modulepreload" href="js/scene/terrain.js?v=2026-12-03">
+  <link rel="modulepreload" href="js/scene/route.js?v=2026-12-03">
+  <link rel="modulepreload" href="js/scene/car.js?v=2026-12-03">
+  <link rel="preload" href="assets/models/miata.glb?v=2026-12-03" as="fetch" crossorigin>
   <link rel="preload" href="assets/terrain/terrain.png" as="fetch" crossorigin>
 
 
   <!-- If the app can't load (a dropped connection), drop the loader so the page itself still reads. -->
-  <script type="module" src="js/app.js?v=2026-11-30c" onerror="document.body.classList.remove('is-loading');document.querySelector('[data-loader]')?.remove()"></script>
+  <script type="module" src="js/app.js?v=2026-12-03" onerror="document.body.classList.remove('is-loading');document.querySelector('[data-loader]')?.remove()"></script>
 </head>
 <body class="is-loading">
   <a class="skip-link" href="#experience">Skip to experience</a>
@@ -98,7 +98,7 @@
       <img src="favicon.svg" width="40" height="40" alt="">
     </a>
     <nav class="header__nav" aria-label="Sections">
-      <a href="#experience" data-nav data-go="experience">Experience</a>
+      <a href="#roles" data-nav data-go="experience">Experience</a>
       <a href="#projects" data-nav data-go="projects">Projects</a>
     </nav>
     <a class="header__cta" href="#contact" data-go="contact">Say hi</a>

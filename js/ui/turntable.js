@@ -1,5 +1,21 @@
 import * as THREE from "three";
 
+/** Sends every texture to the GPU now, rather than on the first draw that uses it. */
+export function uploadTextures(renderer, root) {
+  const seen = new Set();
+  root.traverse((object) => {
+    for (const material of [object.material].flat()) {
+      if (!material) continue;
+      for (const value of Object.values(material)) {
+        if (value?.isTexture && !seen.has(value)) {
+          seen.add(value);
+          renderer.initTexture(value);
+        }
+      }
+    }
+  });
+}
+
 /**
  * A small spinning-Miata preview for the Summit Run card. It borrows the already-loaded
  * car (a clone shares its geometry and materials, so nothing new is downloaded) and draws
@@ -14,6 +30,7 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
   // Light on phones: their browsers give a page little graphics memory beside the main scene.
   const phone = window.matchMedia("(pointer: coarse)").matches;
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !phone, powerPreference: "low-power" });
+  renderer.debug.checkShaderErrors = false; // see world.js: avoids a blocking driver call on first draw
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // it draws beside the full scene
   // If the browser reclaims this context, stop drawing rather than throw every frame.
   let lost = false;
@@ -68,8 +85,15 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
     renderer.render(scene, camera);
     frame = requestAnimationFrame(draw);
   }
+  // No drawing until the shaders are built off the main thread (a first draw would block on them).
+  let compiled = false;
+  renderer.compileAsync(scene, camera).then(() => {
+    uploadTextures(renderer, scene);
+    compiled = true;
+    if (visible) wake();
+  });
   function wake() {
-    if (lost) return;
+    if (lost || !compiled) return;
     if (reducedMotion) {
       renderer.render(scene, camera);
       return;
@@ -91,7 +115,7 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
   document.addEventListener("visibilitychange", onVisibility);
   const onResize = () => {
     resize();
-    if (reducedMotion && visible) renderer.render(scene, camera);
+    if (reducedMotion && visible && compiled) renderer.render(scene, camera);
   };
   window.addEventListener("resize", onResize);
   resize();

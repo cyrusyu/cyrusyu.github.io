@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { uploadTextures } from "../ui/turntable.js";
 import { Line2 } from "three/addons/lines/Line2.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
@@ -203,6 +204,9 @@ export async function createWorld({
   // A standard depth buffer: the logarithmic one wrote depth per pixel and disabled the GPU's
   // early depth test, which cost ~2.7x the frame time on integrated graphics for no visible gain.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  // Shader error checks call getProgramInfoLog, which blocks on the driver the first time each
+  // shader draws: a visible hitch mid-scroll. Only check with ?shaders.
+  renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has("shaders");
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.62;
@@ -718,7 +722,8 @@ export async function createWorld({
   // the ceiling, so it never flickers between two resolutions.
   const STEP = 0.125;
   let ceiling = quality.pixelRatio;
-  const floor = Math.min(ceiling, 0.75);
+  // Weak GPUs may drop further: a softer image beats a stuttering climb.
+  const floor = Math.min(ceiling, quality.minPixelRatio ?? 0.75);
   let pixelRatio = ceiling;
   let slowTime = 0;
   let fastTime = 0;
@@ -1400,10 +1405,15 @@ export async function createWorld({
       try {
         const [object, after] = await Promise.all([loadCameo(model), late && loadCameo(late)]);
         await renderer.compileAsync(object, camera, scene);
+        // Upload its textures now (one model per frame), not on the frame it first comes into view.
+        await new Promise(requestAnimationFrame);
+        uploadTextures(renderer, object);
         anchor.add(object);
         loadedModels.set(model.model, object);
         if (after) {
           await renderer.compileAsync(after, camera, scene);
+          await new Promise(requestAnimationFrame);
+          uploadTextures(renderer, after);
           after.visible = false;
           anchor.add(after);
           loadedModels.set(late.model, after);
@@ -1453,8 +1463,10 @@ export async function createWorld({
   renderer.shadowMap.needsUpdate = true;
   // Compile every shader up front, so the first scroll never stalls on a compile.
   onProgress(0.9, "Polishing the snow");
-  update(0);
+  // compileAsync first: with KHR_parallel_shader_compile the driver builds the programs off
+  // the main thread, where a first render would compile them synchronously (~1.5 s blocked).
   await renderer.compileAsync(scene, camera);
+  update(0);
   onProgress(1, "Ready");
   const cameosReady = loadCameos();
 

@@ -30,7 +30,7 @@
  */
 
 /**
- * [file name without .webp, width, height, caption, alt, options?] → ProjectImage. Options:
+ * [file name without .webp, width, height, caption, alt, options?] â†’ ProjectImage. Options:
  *  - animated: a GIF converted to animated WebP, with a "-still" twin (its first frame);
  *  - video: plays <file>.mp4, with <file>.webp as its poster.
  */
@@ -80,10 +80,10 @@ export const projects = [
       ["02-competition-testing", 529, 358, "Testing at competition", "The team testing the pack at the Battery Innovation Center"],
       ["03-bench-test", 269, 243, "Bench test", "Power supplies wired into a module on the test bench"],
       ["04-module-exploded", 358, 379, "Module, exploded", "Exploded CAD view of a module: cover, cold plate, cells and base"],
-      ["05-module-cold-plate", 355, 190, "Cold plate channels", "Top view of the module cold plate's serpentine channels"],
+      ["05-module-cold-plate", 355, 190, "Aluminum busbar", "Top view of a module's aluminum busbar"],
       ["06-pack-cad", 458, 378, "Pack layout", "CAD of the full pack in its enclosure"],
       ["07-pack-top", 328, 180, "Pack, top view", "Top view of the pack enclosure"],
-      ["08-pack-modules", 356, 142, "Module housings", "Module housings laid out in the pack"],
+      ["08-pack-modules", 356, 142, "Cold plates", "Module cold plates laid out in the pack"],
     ]),
   },
   {

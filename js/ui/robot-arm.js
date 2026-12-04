@@ -52,6 +52,7 @@ const toPolar = (x, z) => ({ angle: Math.atan2(z, -x), reach: Math.hypot(x, z) }
 export async function createRobotArm(canvas, { url, reducedMotion = false, paused = () => false, onHint = () => {} }) {
   const phone = window.matchMedia("(pointer: coarse)").matches;
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !phone, powerPreference: "low-power" });
+  renderer.debug.checkShaderErrors = false; // see world.js: avoids a blocking driver call on first draw
   // It draws beside the full scene: capped, and 1x on integrated graphics (app.js sets .low-power).
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, document.documentElement.classList.contains("low-power") ? 1 : 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -744,6 +745,8 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
   new ResizeObserver(resize).observe(canvas);
   resize();
   update(0);
+  // Build the shaders off the main thread before the first draw, so it never stalls a scroll.
+  await renderer.compileAsync(scene, camera);
   renderer.render(scene, camera);
   hint();
 

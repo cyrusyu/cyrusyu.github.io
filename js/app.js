@@ -119,7 +119,9 @@ function lowPowerGpu() {
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
     const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "";
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    return /intel|iris|uhd graphics|hd graphics|swiftshader|llvmpipe|microsoft basic/i.test(name);
+    // Integrated and software GPUs, plus machines too small to keep up whatever the GPU says.
+    const weakMachine = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+    return weakMachine || /intel|iris|uhd graphics|hd graphics|radeon\(tm\) graphics|radeon vega|mali|adreno|powervr|swiftshader|llvmpipe|microsoft basic/i.test(name);
   } catch {
     return false;
   }
@@ -203,8 +205,8 @@ const loader = {
 
 function revealPage() {
   const tl = gsap.timeline();
-  tl.to("[data-loader]", { clipPath: "inset(0 0 100% 0)", duration: 0.85, ease: "expo.inOut" });
-  tl.add(() => document.body.classList.remove("is-loading"), "-=0.4");
+  tl.add(() => document.body.classList.remove("is-loading"));
+  tl.to("[data-loader]", { clipPath: "inset(0 0 100% 0)", duration: 0.55, ease: "expo.inOut" });
   const split = unclip(SplitText.create(".hero__title", { type: "chars", mask: "chars" }));
   // Revert the split afterwards: the per-letter masks are only needed while animating.
   tl.from(split.chars, { yPercent: 110, duration: 1, stagger: 0.035, ease: "expo.out", onComplete: () => split.revert() }, "-=0.5");
@@ -225,9 +227,11 @@ function sectionReveals() {
       onComplete: () => split.revert(),
     });
   }
+  // Nearly transparent rather than hidden: a hidden panel is never painted ahead of time, so
+  // its first paint (photos, shadows) all landed in one frame as it appeared.
   gsap.from(".projects__panel", {
     y: 80,
-    autoAlpha: 0,
+    opacity: 0.01,
     duration: 1.2,
     ease: "expo.out",
     scrollTrigger: { trigger: ".projects", start: "top 70%" },
@@ -236,7 +240,7 @@ function sectionReveals() {
   // transition (hover lift), which fights a GSAP transform and can leave them offset.
   gsap.from(".contact__email, .contact__links, .arcade", {
     y: 40,
-    autoAlpha: 0,
+    opacity: 0.01,
     duration: 1,
     stagger: 0.08,
     ease: "expo.out",
@@ -386,16 +390,17 @@ function initGame(world, lenis) {
     game = null;
     throw error;
   }));
+  // The spinning Miata preview: its own small renderer, drawing only while on screen. Built
+  // now, behind the loading screen: creating a WebGL context mid-scroll stalls a frame.
+  import("./ui/turntable.js").then(({ createTurntable }) => {
+    turntable = createTurntable($("[data-arcade-preview]"), world.play.car.object, {
+      reducedMotion,
+      paused: () => document.documentElement.classList.contains("is-playing"),
+    });
+  }).catch((error) => console.warn("Summit Run preview unavailable.", error));
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     load().catch(() => {});
-    // The spinning Miata preview: its own small renderer, drawing only while on screen.
-    import("./ui/turntable.js").then(({ createTurntable }) => {
-      turntable = createTurntable($("[data-arcade-preview]"), world.play.car.object, {
-        reducedMotion,
-        paused: () => document.documentElement.classList.contains("is-playing"),
-      });
-    }).catch((error) => console.warn("Summit Run preview unavailable.", error));
     observer.disconnect();
   }, { rootMargin: "100% 0px" });
   observer.observe(card);
@@ -457,9 +462,29 @@ function followCar(world, shown) {
   const arrived = Math.abs(shown - stations[k]) < 0.0012;
   return { focus: 1 - 0.92 * Math.sin(Math.PI * f), active: arrived ? k : -1, pinActive: arrived ? k : -1, progress: Math.max(0, k - 1 + f) };
 }
+/**
+ * Fetches and decodes the project cards' photos while the visitor is still on the mountain,
+ * a few at a time in idle moments, so the panel's first paint has nothing left to decode.
+ */
+function warmProjectImages() {
+  const queue = [...document.querySelectorAll('#projects img[loading="lazy"]')];
+  const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 200));
+  const next = () => {
+    const batch = queue.splice(0, 3);
+    if (!batch.length) return;
+    Promise.all(batch.map((img) => {
+      img.loading = "eager";
+      return img.decode().catch(() => {});
+    })).then(() => idle(next, { timeout: 2000 }));
+  };
+  setTimeout(() => idle(next, { timeout: 2000 }), 1500); // after the intro animation
+}
+
 // ---------- Boot ----------
 
 async function boot() {
+  // Ask for the heading fonts now, so they download alongside the 3D scene instead of after it.
+  const headingFonts = Promise.all([document.fonts.load('800 1em "Inter Tight"'), document.fonts.load('600 1em "Inter Tight"')]).then(() => document.fonts.ready);
   // The intro always starts at the top, with the wide shot of the mountain.
   if (!location.hash) {
     history.scrollRestoration = "manual";
@@ -499,9 +524,9 @@ async function boot() {
       returnCameo: returnTo >= 0 ? climb[climb.length - 1].cameo ?? null : null,
       frameCover,
       quality: isSmall
-        ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900 }
+        ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900, minPixelRatio: 0.6 }
         : lowPower
-          ? { segments: 260, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1), snow: 1100, hardShadows: true }
+          ? { segments: 260, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1), snow: 1100, hardShadows: true, minPixelRatio: 0.5 }
           : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 1600 },
       onProgress: (fraction, label) => loader.set(fraction * 0.95, label),
     });
@@ -511,17 +536,18 @@ async function boot() {
   }
 
   loader.set(1, "Ready");
-  await new Promise((resolve) => setTimeout(resolve, 120));
   gsap.ticker.remove(loaderTicker);
   loader.shown = 1;
   loader.tick();
   // Split headings only once the web fonts are in, so letters are measured in the real
   // font (they usually finish during the 3D load; capped so a slow font never blocks).
   // (fonts.ready alone can resolve before the heading weights have even been requested.)
-  const headingFonts = Promise.all([document.fonts.load('800 1em "Inter Tight"'), document.fonts.load('600 1em "Inter Tight"')]).then(() => document.fonts.ready);
   await Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
+  // Before the reveal, so its preview's WebGL setup happens behind the loading screen.
+  if (world) initGame(world, lenis);
   revealPage();
   sectionReveals();
+  warmProjectImages();
   lenis?.start();
 
   if (!world) return;
@@ -597,7 +623,8 @@ async function boot() {
   // Header links (and "Say hi") glide to their section instead of jumping.
   const destinations = {
     top: () => 0,
-    experience: () => chapterPoint(0),
+    // Straight to the "Every stop" summary; the climb is still there by scrolling up.
+    experience: () => rolesPoint(),
     projects: () => centred($(".projects__panel")),
     contact: () => document.documentElement.scrollHeight - window.innerHeight,
   };
@@ -614,7 +641,6 @@ async function boot() {
   world.resize();
   headingFonts.catch(() => {}).then(() => world.resize());
 
-  initGame(world, lenis);
 
   window.addEventListener("resize", () => world.resize());
   window.addEventListener("pointermove", (event) => {
