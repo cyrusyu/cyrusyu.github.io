@@ -126,6 +126,16 @@
 .game__primary { background: var(--accent); color: #fff; }
 .game__primary:disabled { opacity: 0.6; cursor: progress; }
 .game__secondary { background: rgba(11, 26, 42, 0.08); color: var(--ink); }
+.game__board { margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(11, 26, 42, 0.1); }
+.game__top { margin-top: 10px; }
+.game__board-status { margin-top: 10px; font: 600 0.8rem/1.4 var(--mono); color: var(--ink-2); }
+.game__board-status:empty { display: none; }
+.game__name { display: flex; gap: 8px; margin-top: 10px; }
+.game__name-input {
+  flex: 1; min-width: 0; padding: 10px 14px; border-radius: 999px; border: 1.5px solid rgba(11, 26, 42, 0.18);
+  background: #fff; font: 600 1rem/1.2 var(--sans); color: var(--ink);
+}
+.game__name-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 90, 31, 0.2); }
 
 /* The narrowest phones: smaller steering buttons and readouts so they all fit side by side. */
 @media (max-width: 360px) {

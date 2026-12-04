@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { fetchTop, submitScore, qualifies, checkName, preloadFilter, LIMIT } from "./leaderboard.js";
 
 /**
  * Summit Run: race the Miata up the mountain road against a Lexus LFA and a Tesla Model 3.
@@ -508,6 +509,7 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
   let puff = 0;
   let playerFinish = null;
   let recordChecked = false;
+  let board = null; // this race's leaderboard block, kept across results() redraws
   let newRecord = false;
   // The grid: both rivals start a car length ahead, so the race opens with a chase.
   const GRID = { you: { s: START, x: 0 }, lfa: { s: START + 16, x: -6.5 }, model3: { s: START + 16, x: 6.5 } };
@@ -566,6 +568,7 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     nextCheckpoint = 0;
     playerFinish = null;
     recordChecked = false;
+    board = null;
     newRecord = false;
     cameraReady = false;
   }
@@ -573,6 +576,7 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
 
   // ---------- Screens ----------
   function menu() {
+    preloadFilter(); // the name check is ready by the finish line
     state = "menu";
     panel.replaceChildren();
     panel.hidden = false;
@@ -669,6 +673,10 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     }
     panel.append(standings);
     panel.append(el("p", "game__record", newRecord ? `New best: ${formatTime(playerFinish)}` : `Your best: ${formatTime(best())}`));
+    // Rivals finishing redraw this screen: keep the board (and anything typed) as it is.
+    const typing = board?.contains(document.activeElement) ? document.activeElement : null;
+    board ??= leaderboardBlock(Math.round(playerFinish * 100) * 10); // hundredths, as shown
+    panel.append(board);
     const actions = el("div", "game__actions");
     const again = el("button", "game__primary", "Race again");
     again.type = "button";
@@ -681,7 +689,65 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     panel.append(actions);
     panel.hidden = false;
     controls.classList.remove("is-on");
-    again.focus({ preventScroll: true });
+    (typing ?? again).focus({ preventScroll: true });
+  }
+
+  /** The all-time top 5, with a name box when this run makes the cut. */
+  function leaderboardBlock(timeMs) {
+    const block = el("section", "game__board");
+    block.setAttribute("aria-label", "Leaderboard");
+    const list = el("ol", "game__standings game__top");
+    const status = el("p", "game__board-status", "Loading leaderboard…");
+    status.setAttribute("aria-live", "polite");
+    block.append(el("p", "kicker", `Leaderboard · Top ${LIMIT} ever`), list, status);
+    const show = (top, mine = null) => {
+      list.replaceChildren(...top.map((entry) => {
+        const item = el("li", mine && entry.name === mine.name && entry.time_ms === mine.time_ms ? "is-you" : "");
+        item.append(el("span", "", entry.name), el("span", "game__time", formatTime(entry.time_ms / 1000)));
+        return item;
+      }));
+    };
+    fetchTop().then((top) => {
+      show(top);
+      status.textContent = "";
+      if (!qualifies(top, timeMs)) return;
+      status.textContent = `${formatTime(timeMs / 1000)} makes the top ${LIMIT}! Add your name:`;
+      const form = el("form", "game__name");
+      const input = el("input", "game__name-input");
+      Object.assign(input, { type: "text", maxLength: 16, placeholder: "Your name", autocomplete: "nickname", spellcheck: false });
+      input.setAttribute("aria-label", "Your name for the leaderboard");
+      // Typing must not reach the game's keys (Enter would start another race).
+      input.addEventListener("keydown", (event) => event.stopPropagation());
+      input.addEventListener("keyup", (event) => event.stopPropagation());
+      const save = el("button", "game__primary", "Save");
+      save.type = "submit";
+      form.append(input, save);
+      block.append(form);
+      input.focus({ preventScroll: true });
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        save.disabled = input.disabled = true;
+        const name = input.value.trim().replace(/\s+/g, " ");
+        const problem = await checkName(name);
+        if (problem) {
+          status.textContent = problem;
+          save.disabled = input.disabled = false;
+          input.focus({ preventScroll: true });
+          return;
+        }
+        try {
+          show(await submitScore(name, timeMs), { name, time_ms: timeMs });
+          form.remove();
+          status.textContent = "Saved. You're on the board!";
+        } catch (error) {
+          status.textContent = error.message;
+          save.disabled = input.disabled = false;
+        }
+      });
+    }).catch(() => {
+      status.textContent = "Leaderboard unavailable right now.";
+    });
+    return block;
   }
 
   // ---------- Simulation ----------
