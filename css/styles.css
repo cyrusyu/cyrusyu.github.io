@@ -342,7 +342,7 @@ main section > * { pointer-events: auto; }
   display: flex; align-items: flex-start; justify-content: center;
   padding: 32vh var(--pad) 6vh;
 }
-.projects__panel { will-change: transform, opacity; --panel-pad: clamp(18px, 3vw, 40px); width: min(1240px, 100%); padding: var(--panel-pad) var(--panel-pad) calc(var(--panel-pad) - 12px); border-radius: 28px; }
+.projects__panel { --panel-pad: clamp(18px, 3vw, 40px); width: min(1240px, 100%); padding: var(--panel-pad) var(--panel-pad) calc(var(--panel-pad) - 12px); border-radius: 28px; }
 .projects__head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; }
 .section-title {
   margin-top: 10px;
@@ -407,8 +407,11 @@ main section > * { pointer-events: auto; }
   object-fit: cover; border: 4px solid #fff; border-radius: 12px; background: #e9eef3;
   box-shadow: 0 10px 24px -12px rgba(11, 26, 42, 0.5);
   transition: transform 0.6s var(--ease-out);
-  /* Own layer each: the compositor rotates it, so the panel's first paint stays cheap. */
-  will-change: transform;
+}
+/* Computers: each photo (and the panel) gets its own layer, so the panel's first paint stays
+   cheap. Not on phones: dozens of layers exhaust their graphics memory and freeze scrolling. */
+@media (hover: hover) and (pointer: fine) {
+  .projects__panel, .pcard__photo { will-change: transform; }
 }
 .pcard__photo[data-depth="1"] { transform: rotate(-5deg) translate(-3%, 2%); }
 .pcard__photo[data-depth="2"] { transform: rotate(4deg) translate(3%, -2%); }

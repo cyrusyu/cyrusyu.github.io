@@ -442,9 +442,20 @@ function liveStage(project, spread) {
       console.warn("Robot arm model unavailable:", error);
     }
   };
-  // Started at once, alongside the mountain's own loading: setting up a WebGL context and
-  // parsing the model when it scrolls into view would stall the scroll for a few frames.
-  if ("WebGL2RenderingContext" in window) start();
+  if (!("WebGL2RenderingContext" in window)) return stage;
+  // Computers start it at once, alongside the mountain's loading: setting it up when it scrolls
+  // into view would stall the scroll for a few frames. Phones wait until it's near: their
+  // browsers have little graphics memory, and three WebGL views at once can freeze scrolling.
+  if (!window.matchMedia("(pointer: coarse)").matches) {
+    start();
+    return stage;
+  }
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    start();
+  }, { rootMargin: "300px" });
+  observer.observe(stage);
   return stage;
 }
 

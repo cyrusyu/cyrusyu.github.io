@@ -410,17 +410,21 @@ function initGame(world, lenis) {
     game = null;
     throw error;
   }));
-  // The spinning Miata preview: its own small renderer, drawing only while on screen. Built
-  // now, behind the loading screen: creating a WebGL context mid-scroll stalls a frame.
-  import("./ui/turntable.js").then(({ createTurntable }) => {
+  // The spinning Miata preview: its own small renderer, drawing only while on screen.
+  // Computers build it now, while scrolling is still locked (a WebGL context created mid-scroll
+  // stalls a frame); phones only near the card, to spare their little graphics memory.
+  const buildPreview = () => import("./ui/turntable.js").then(({ createTurntable }) => {
     turntable = createTurntable($("[data-arcade-preview]"), world.play.car.object, {
       reducedMotion,
       paused: () => document.documentElement.classList.contains("is-playing"),
     });
   }).catch((error) => console.warn("Summit Run preview unavailable.", error));
+  const phone = coarsePointer;
+  if (!phone) buildPreview();
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     load().catch(() => {});
+    if (phone) buildPreview();
     observer.disconnect();
   }, { rootMargin: "100% 0px" });
   observer.observe(card);
