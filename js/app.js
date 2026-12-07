@@ -203,16 +203,36 @@ const loader = {
   },
 };
 
-function revealPage() {
-  const tl = gsap.timeline();
-  tl.add(() => document.body.classList.remove("is-loading"));
-  tl.to("[data-loader]", { clipPath: "inset(0 0 100% 0)", duration: 0.55, ease: "expo.inOut" });
+const EXPO_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
+const POWER3_OUT = "cubic-bezier(0.215, 0.61, 0.355, 1)";
+/** Slides an element in from an offset (Web Animations: runs on the compositor). */
+const rise = (el, from, { duration, delay = 0, easing = POWER3_OUT, fade = true }) =>
+  el.animate([{ transform: from, ...(fade && { opacity: 0 }) }, { transform: "none", ...(fade && { opacity: 1 }) }], { duration, delay, easing, fill: "backwards" });
+
+/**
+ * The intro: the name rises letter by letter, then the rest of the hero and the header.
+ * It plays while the 3D scene is still being built, so it uses Web Animations, which run on
+ * the compositor: the scene's work on the main thread cannot make it stutter.
+ */
+function playIntro() {
   const split = unclip(SplitText.create(".hero__title", { type: "chars", mask: "chars" }));
+  document.body.classList.remove("intro-pending");
+  const letters = split.chars.map((char, i) => rise(char, "translateY(110%)", { duration: 1000, delay: i * 35, easing: EXPO_OUT, fade: false }));
   // Revert the split afterwards: the per-letter masks are only needed while animating.
-  tl.from(split.chars, { yPercent: 110, duration: 1, stagger: 0.035, ease: "expo.out", onComplete: () => split.revert() }, "-=0.5");
-  tl.from(".hero [data-reveal], .hero__now, .hero__scroll", { y: 24, autoAlpha: 0, duration: 0.9, stagger: 0.08, ease: "power3.out" }, "-=0.8");
-  tl.from(".header", { y: -20, autoAlpha: 0, duration: 0.8, ease: "power3.out" }, "<");
-  return tl;
+  letters.at(-1)?.finished.then(() => split.revert(), () => {});
+  [...document.querySelectorAll(".hero [data-reveal], .hero__now:not([hidden])")].forEach((el, i) =>
+    rise(el, "translateY(24px)", { duration: 900, delay: 500 + i * 80 }));
+  rise($(".header"), "translateY(-20px)", { duration: 800, delay: 500 });
+}
+
+/** The scene is ready: fade it in, drop the progress bar and unlock scrolling. */
+function showWorld() {
+  document.documentElement.classList.add("world-ready");
+  document.body.classList.remove("is-loading");
+  const bar = $("[data-loader]");
+  bar.classList.add("is-done");
+  setTimeout(() => bar.remove(), 500);
+  rise($(".hero__scroll"), "translateY(24px)", { duration: 900 });
 }
 
 function sectionReveals() {
@@ -504,6 +524,17 @@ async function boot() {
     lenis.stop();
   }
 
+  // Header links glide to their section once the scene is up; until then they do nothing
+  // (a native jump would land in a page that can't scroll yet).
+  const holdLinks = (event) => {
+    if (document.body.classList.contains("is-loading") && event.target.closest?.('a[href^="#"]')) event.preventDefault();
+  };
+  document.addEventListener("click", holdLinks, true);
+  // Split headings only once the web fonts are in, so letters are measured in the real font
+  // (capped so a slow font never holds the intro). fonts.ready alone can resolve before the
+  // heading weights have even been requested.
+  Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]).then(playIntro);
+
   const canvas = $("[data-scene]");
   const loaderTicker = () => loader.tick();
   gsap.ticker.add(loaderTicker);
@@ -539,13 +570,12 @@ async function boot() {
   gsap.ticker.remove(loaderTicker);
   loader.shown = 1;
   loader.tick();
-  // Split headings only once the web fonts are in, so letters are measured in the real
-  // font (they usually finish during the 3D load; capped so a slow font never blocks).
-  // (fonts.ready alone can resolve before the heading weights have even been requested.)
+  // Section headings split in the real font too.
   await Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
-  // Before the reveal, so its preview's WebGL setup happens behind the loading screen.
+  // Before the scene shows, so its preview's WebGL setup happens while scrolling is still locked.
   if (world) initGame(world, lenis);
-  revealPage();
+  showWorld();
+  document.removeEventListener("click", holdLinks, true);
   sectionReveals();
   warmProjectImages();
   lenis?.start();
