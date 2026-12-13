@@ -251,19 +251,19 @@ begin
   if btrim(l.address) = '' then errs := errs || 'Add the street address.'; end if;
   if l.rent <= 0 then errs := errs || 'Enter the monthly rent.'; end if;
   if l.deposit > l.rent * (case when l.small_landlord then 2 else 1 end) then
-    errs := errs || 'California limits the deposit to one month''s rent (two only for small landlords).';
+    errs := errs || 'California limits the deposit to one month’s rent (two only for small landlords).';
   end if;
   if l.app_fee > s.app_fee_cap then errs := errs || format('California caps screening fees at $%s.', s.app_fee_cap); end if;
   if l.min_credit not between 300 and 850 then errs := errs || 'Minimum credit score must be between 300 and 850.'; end if;
-  if not (l.income_multiple > 0 and l.income_multiple <= 3) then errs := errs || 'Income requirement can be at most 3x rent.'; end if;
+  if not (l.income_multiple > 0 and l.income_multiple <= 3) then errs := errs || 'Income requirement can be at most 3× rent.'; end if;
   if l.max_occupants < 1 then errs := errs || 'Set how many people can live here.'; end if;
   if coalesce(array_length(l.photos, 1), 0) > 10 then errs := errs || 'Use at most 10 photos.'; end if;
   if not (coalesce((l.attest->>'fairHousing')::boolean, false) and coalesce((l.attest->>'vouchers')::boolean, false)
           and coalesce((l.attest->>'oneYearLease')::boolean, false) and coalesce((l.attest->>'registry')::boolean, false)) then
-    errs := errs || 'Confirm every statement under "Your commitments".';
+    errs := errs || 'Confirm every statement under “Your commitments”.';
   end if;
   for f in select * from fair_housing_findings(l.title || E'\n' || l.description, 'listing') loop
-    errs := errs || format('Rewrite "%s": %s', f.phrase, f.why);
+    errs := errs || format('Rewrite “%s”: %s', f.phrase, f.why);
   end loop;
   return errs;
 end $$;
@@ -794,7 +794,7 @@ begin
   end if;
   if uid = t.landlord_id then
     for f in select * from fair_housing_findings(p_body, 'message') loop
-      raise exception '%', f.why using errcode = 'check_violation', hint = f.phrase;
+      raise exception 'Not sent: “%” asks about %. %', f.phrase, f.trait, f.why using errcode = 'check_violation';
     end loop;
   end if;
   insert into messages (thread_id, sender_id, body) values (t.id, uid, btrim(p_body));
