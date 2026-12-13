@@ -69,3 +69,24 @@ renter or landlord uses the app. Items marked **Blocker** must be resolved befor
       avoidable. Encrypt everything else at rest. Plan breach notification (Civ. Code 1798.82).
 - [ ] Map tiles: OpenStreetMap's public tile servers aren't for production traffic. Use a paid
       tile provider at launch.
+- [ ] Stripe Identity: accept Stripe's terms for identity verification, disclose it in the privacy
+      policy, and get consent for the selfie match (biometric data). Lintel stores only the result,
+      never ID images or numbers.
+- [ ] Data retention: decide how long to keep applications, screening results, messages and adverse
+      action notices (keep notices and screening records at least as long as FCRA and fair-housing
+      claims can be brought), and delete the rest on schedule. Add account deletion.
+- [ ] Photos and profiles: listing photos and avatars are public in Supabase Storage. Remove EXIF
+      location data (the app re-encodes uploads, which strips it) and add reporting and takedown for
+      photos and profiles.
+- [ ] Messages: tell users that landlord messages are checked for questions about protected traits,
+      and keep reported conversations for review.
+
+## Before switching on live features
+
+- [ ] **Ownership per property.** Owner verification is per landlord account today. At launch, verify
+      ownership or management authority for each property before its listing goes live.
+- [ ] **Commission billing.** Don't add the database webhook that calls `commission-invoice` until the
+      broker license or broker of record is in place, and the invoice shows the license number.
+- [ ] **Real checks.** Set `app_settings.demo_checks` to false only after a screening company is under
+      contract, its permissible-purpose and adverse-action requirements are met, and the bureau
+      details in `app_settings` are its real contact details.
