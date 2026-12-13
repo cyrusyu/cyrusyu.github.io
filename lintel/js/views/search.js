@@ -96,7 +96,7 @@ function mapView(list, ctx) {
   }
   requestAnimationFrame(() => {
     const map = window.L.map(el).setView([37.43, -122.15], 13);
-    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
     const pts = [];
     for (const l of list) {
       const icon = window.L.divIcon({ className: '', html: `<span class="badge ${l.verified ? 'ok' : 'warn'}" style="background:${l.verified ? '#fff' : '#fbf0dc'};border:1.5px solid ${l.verified ? '#2f7d5b' : '#a86a12'}">${money(l.rent)}</span>`, iconSize: null });
