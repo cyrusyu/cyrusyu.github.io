@@ -91,10 +91,17 @@ export function render(root, ctx) {
 
     section('Your data', null,
       h('p', {}, 'Everything here is stored only in this browser. You can delete it at any time.'),
-      h('button', { class: 'btn danger', type: 'button', onclick: () => {
-        if (!confirm('Delete your profile, applications and saved listings from this browser?')) return;
-        Object.assign(ctx.state, freshState()); ctx.save(); ctx.rerender(); toast('Your data was deleted');
-      } }, 'Delete my data')),
+      (() => {
+        const box = h('div');
+        const ask = () => box.replaceChildren(
+          h('p', {}, h('strong', {}, 'Delete your profile, applications and listings you added from this browser? This can’t be undone.')),
+          h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' },
+            h('button', { class: 'btn danger', type: 'button', onclick: () => { Object.assign(ctx.state, freshState()); ctx.save(); ctx.rerender(); toast('Your data was deleted'); } }, 'Yes, delete my data'),
+            h('button', { class: 'btn ghost', type: 'button', onclick: idle }, 'Keep my data')));
+        const idle = () => box.replaceChildren(h('button', { class: 'btn danger', type: 'button', onclick: ask }, 'Delete my data'));
+        idle();
+        return box;
+      })()),
   ));
   paintMeter();
 }
