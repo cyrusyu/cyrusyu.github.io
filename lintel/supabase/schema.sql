@@ -435,6 +435,8 @@ create table if not exists public.screening_results (
   provider text not null default 'demo',
   created_at timestamptz not null default now()
 );
+-- The screening function stores only records a landlord may consider, plus how many it dropped.
+alter table public.screening_results add column if not exists excluded_count int not null default 0;
 alter table public.screening_results enable row level security;
 revoke all on public.screening_results from anon, authenticated;
 
@@ -596,12 +598,13 @@ declare
   a applications := app_get(p_id, 'landlord');
   raw jsonb;
   kept jsonb;
+  dropped int := 0;
   s app_settings := settings();
   next_status text;
 begin
   if a.status <> 'conditional' then raise exception 'Background checks run only after a conditional yes.'; end if;
   if not a.consent then raise exception 'The renter has not given consent for a background check yet.'; end if;
-  select records into raw from screening_results where application_id = p_id;
+  select records, excluded_count into raw, dropped from screening_results where application_id = p_id;
   if raw is null then
     if s.demo_checks then raw := '[]'::jsonb; else raise exception 'The background check is still running. Try again in a few minutes.'; end if;
   end if;
@@ -610,7 +613,7 @@ begin
   where r->>'outcome' = 'conviction' and not coalesce((r->>'sealed')::boolean, false)
     and not coalesce((r->>'juvenile')::boolean, false) and not coalesce((r->>'expunged')::boolean, false);
   next_status := case when jsonb_array_length(kept) > 0 then 'review' else 'cleared' end;
-  update applications set records = kept, excluded_count = jsonb_array_length(raw) - jsonb_array_length(kept), status = next_status,
+  update applications set records = kept, excluded_count = coalesce(dropped, 0) + jsonb_array_length(raw) - jsonb_array_length(kept), status = next_status,
     review_due = case when next_status = 'review' then now() + make_interval(days => s.response_days) end
   where id = p_id;
   perform app_log(p_id, next_status);
