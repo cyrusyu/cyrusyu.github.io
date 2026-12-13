@@ -22,6 +22,9 @@ export const SEED_REVIEWS = [
   { landlordId: 'host-maya', renterId: 'renter-ben', stars: 5, body: 'Clear lease, no surprise fees, and she gave plenty of notice before visits.', createdAt: '2025-11-19T00:00:00Z' },
   { landlordId: 'host-dan', renterId: 'renter-noor', stars: 4, body: 'Responsive and fair. Laundry room is a bit dated.', createdAt: '2026-03-08T00:00:00Z' },
   { landlordId: 'host-priya', renterId: 'renter-ben', stars: 5, body: 'Easy move-in, quiet building, and the EV charger actually works.', createdAt: '2026-08-21T00:00:00Z' },
+  { landlordId: 'host-maya', renterId: 'renter-jordan', stars: 4, body: 'Good communication. Street parking can be tight on weekends.', createdAt: '2025-05-12T00:00:00Z' },
+  { landlordId: 'host-dan', renterId: 'renter-ben', stars: 5, body: 'Dan sent the lease a day after approval and walked me through every page.', createdAt: '2025-12-04T00:00:00Z' },
+  { landlordId: 'host-priya', renterId: 'renter-sam', stars: 4, body: 'Fair and quick to respond. The building is quiet after 10.', createdAt: '2026-02-14T00:00:00Z' },
   { landlordId: 'host-tom', renterId: 'renter-noor', stars: 5, body: 'Tom and his wife are kind and keep the garden lovely.', createdAt: '2026-01-30T00:00:00Z' },
 ];
 

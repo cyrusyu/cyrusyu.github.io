@@ -2,32 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lintel: rentals vetted both ways</title>
-  <meta name="claude:search" content="A clickable prototype of a rental marketplace for Palo Alto where renters and landlords are both verified. Renters search with detailed filters, build one reusable profile and apply in one tap; landlords publish screening standards and review applicants in order. Clean slate-and-white app look with illustrated house cards, a map view and fair-housing checks built in. Similar to apartment listing and tenant screening apps.">
-  <meta name="description" content="Prototype rental marketplace for Palo Alto where renters and landlords are both verified.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lintel: Palo Alto rentals, verified both ways</title>
+  <meta name="description" content="Rent or rent out a home around Palo Alto. Renters and landlords are both verified; every listing follows California fair-housing law.">
+  <meta name="claude:search" content="A rental marketplace for Palo Alto where renters and landlords are both verified. Airbnb-style explore page with a photo-first grid, map with price pins, categories and a filters sheet; listing pages with a sticky apply card; a host wizard for creating listings with photos; public profiles, a private renter profile, applications, inbox and saved homes. Apple system type on white with a redwood accent and illustrated homes. Runs in the browser as a demo or on a Supabase backend.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="favicon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/lintel.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="bar">
-    <a class="logo" href="#/" aria-label="Lintel home">
-      <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="4" width="22" height="4" rx="1"/><rect x="7" y="10" width="14" height="15" rx="1" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
-      Lintel
-    </a>
-    <nav id="nav" aria-label="Main"></nav>
-  </header>
-  <div class="demo-strip" role="note">Prototype. Listings, people and checks are simulated; nothing you enter leaves this browser.</div>
+  <header class="top" id="top"></header>
   <main id="main" tabindex="-1"></main>
-  <footer class="foot">
-    <a href="#/legal">Fair housing &amp; legal</a>
-    <span>Built to follow the federal Fair Housing Act and California fair-housing law. Every listing accepts housing vouchers.</span>
-  </footer>
+  <footer class="foot"><div class="foot-in">
+    <a href="#/legal">Fair housing and the law</a>
+    <a href="#/found">Add a listing you found</a>
+    <a href="#/setup">Backend and setup</a>
+    <span>Every listing on Lintel accepts housing vouchers. Landlords choose tenants only by the standards they publish.</span>
+  </div></footer>
+  <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="vendor/leaflet/leaflet.js" defer></script>
   <script type="module" src="js/app.js"></script>

@@ -103,7 +103,11 @@ export function createLocalBackend({ storage = globalThis.localStorage, photos, 
     if (!l) return null;
     const out = clone(l);
     out.mine = !!db.signedIn && l.ownerId === ME;
-    if (l.ownerId !== undefined && l.verified !== false) { out.verified = true; out.source = 'lintel'; out.standards = withStandards(l); }
+    if (l.ownerId !== undefined && l.verified !== false) {
+      out.verified = true; out.source = 'lintel'; out.standards = withStandards(l);
+      const rs = db.reviews.filter((r) => r.landlordId === l.ownerId);
+      out.rating = rs.length ? Math.round((rs.reduce((a, r) => a + r.stars, 0) / rs.length) * 10) / 10 : null;
+    }
     if (l.addedBy !== undefined) out.addedByMe = !!db.signedIn && l.addedBy === ME;
     return out;
   };

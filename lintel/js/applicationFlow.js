@@ -6,7 +6,7 @@ import { commission } from './rules/money.js';
 
 export const SCREENING_BUREAU = { name: 'Demo Screening Bureau', phone: '(000) 000-0000', site: 'example.com/demo-bureau' };
 
-export const STEPS = ['Sent', 'Meets standards', 'Conditional yes', 'Background check', 'Approved', 'Lease signed'];
+export const STEPS = ['Sent', 'Conditional yes', 'Record review', 'Check complete', 'Approved', 'Lease signed']; // STEPS[i - 1] names the status with step index i
 const INDEX = { submitted: 1, conditional: 2, cleared: 4, review: 3, approved: 5, leased: 6 };
 
 export function stepIndex(app) {
