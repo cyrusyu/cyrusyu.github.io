@@ -186,3 +186,11 @@ pre.notice { white-space: pre-wrap; font: inherit; font-size: .9rem; background:
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 .legal h2 { margin-top: 1.6em; }
 .legal li { margin-bottom: .5em; max-width: 72ch; }
+@media (max-width: 700px) {
+  .bar { gap: 6px; padding: 10px 14px; }
+  #nav { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #nav a { white-space: nowrap; font-size: .92rem; }
+  #nav .switch { margin-left: 8px; }
+  main { padding: 18px 14px 40px; }
+}
+main:focus, main:focus-visible { outline: none; }

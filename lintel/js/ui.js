@@ -1,4 +1,5 @@
 // Small DOM helpers shared by the views.
+import { esc } from './escape.js';
 
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -34,7 +35,7 @@ export function badge(l) {
 // A facade drawn from the listing itself: windows follow bedrooms, a lit window marks a room for
 // rent, and unverified listings are drawn as an outline only.
 export function facade(l) {
-  const [sky, body] = l.palette || ['#dfe6ec', '#6b7c8c'];
+  const [sky, body] = (l.palette || []).every((c) => /^#[0-9a-f]{6}$/i.test(c)) && l.palette ? l.palette : ['#dfe6ec', '#6b7c8c'];
   const W = 320, H = 200, ground = 180;
   const floors = l.type === 'room' || l.beds >= 2 ? 2 : 1;
   const bw = 170 + Math.min(l.beds, 3) * 22, bx = (W - bw) / 2, fh = 56, top = ground - floors * fh;
@@ -57,7 +58,7 @@ export function facade(l) {
   const roof = l.type === 'room' || l.city === 'Mountain View'
     ? `<rect x="${bx - 6}" y="${top - 10}" width="${bw + 12}" height="10" fill="${ghost ? 'none' : '#1d2a36'}" stroke="${stroke}"/>`
     : `<path d="M${bx - 10} ${top} L${W / 2} ${top - 38} L${bx + bw + 10} ${top} Z" fill="${ghost ? 'none' : '#1d2a36'}" stroke="${stroke}" ${ghost ? 'stroke-dasharray="4 4"' : ''}/>`;
-  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Illustration of ${l.title}">
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Illustration of ${esc(l.title)}">
     <rect width="${W}" height="${H}" fill="${ghost ? '#f1f3f5' : sky}"/>
     ${l.ev && !ghost ? `<circle cx="${W - 40}" cy="40" r="16" fill="#fff" opacity=".55"/>` : ''}
     <rect x="0" y="${ground}" width="${W}" height="${H - ground}" fill="${ghost ? '#e2e6ea' : '#1d2a36'}" opacity="${ghost ? 1 : 0.18}"/>
