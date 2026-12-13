@@ -6,6 +6,7 @@ import { ME, HOSTS, DEMO_RENTERS, SEED_REVIEWS, SEED_MESSAGES, DEMO_HOST_REPLY }
 import { LISTING_DEFAULTS, RENTER_DEFAULTS, withStandards } from './shapes.js';
 import { ApiError, fail } from './errors.js';
 import { PHOTO_TYPES, MAX_BYTES, idbPhotoStore } from './photos.js';
+import { safeStorage } from '../safeStorage.js';
 import { publishErrors, MAX_PHOTOS } from '../rules/listing.js';
 import { meetsStandards } from '../rules/screening.js';
 import { checkMessageText } from '../rules/messages.js';
@@ -80,7 +81,7 @@ function load(storage, now) {
 
 const clone = (x) => (x === undefined ? x : structuredClone(x));
 
-export function createLocalBackend({ storage = globalThis.localStorage, photos, now = () => new Date() } = {}) {
+export function createLocalBackend({ storage = safeStorage(), photos, now = () => new Date() } = {}) {
   const store = photos || idbPhotoStore();
   let db = load(storage, now());
   const listeners = new Set();

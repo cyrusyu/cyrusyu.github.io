@@ -1,3 +1,5 @@
+import { safeStorage } from './safeStorage.js';
+
 // Live mode: paste your Supabase project URL and its publishable ("anon") key here, or on the
 // #/setup page (which keeps them in this browser only). Leave both empty for demo mode.
 // The anon key is designed to be public; row level security protects the data. Never put the
@@ -7,7 +9,7 @@ export const SUPABASE_ANON_KEY = '';
 
 const LOCAL = 'lintel.config';
 
-export function readConfig(storage = globalThis.localStorage) {
+export function readConfig(storage = safeStorage()) {
   let local = {};
   try { local = JSON.parse(storage?.getItem(LOCAL) || '{}') || {}; } catch { /* ignore */ }
   const url = local.url || SUPABASE_URL;
@@ -30,7 +32,7 @@ function decodeJwtRole(key) {
   try { return JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role || ''; } catch { return ''; }
 }
 
-export function saveConfig(url, key, storage = globalThis.localStorage) {
+export function saveConfig(url, key, storage = safeStorage()) {
   storage.setItem(LOCAL, JSON.stringify({ url: url.trim(), key: key.trim() }));
 }
-export function clearConfig(storage = globalThis.localStorage) { storage.removeItem(LOCAL); }
+export function clearConfig(storage = safeStorage()) { storage.removeItem(LOCAL); }
