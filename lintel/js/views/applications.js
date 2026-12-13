@@ -1,6 +1,7 @@
 import { h, money, dateText, toast } from '../ui.js';
 import { giveConsent, respond, signLease, withdraw } from '../applicationFlow.js';
 import { timeline } from './timeline.js';
+import { OPTIONAL_LABELS } from '../apply.js';
 
 export function render(root, ctx) {
   const mine = ctx.state.applications.filter((a) => a.mine).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
@@ -56,7 +57,7 @@ function card(app, ctx) {
   const s = app.shared;
   const sharedList = [`Name: ${s.name}`, 'ID: verified', `Credit score: ${s.creditScore} (${s.bureau})`, `Monthly income: ${money(s.monthlyIncome)}, verified`, `People living there: ${s.occupants}`, `Move-in: ${dateText(s.moveIn) || 'not given'}`, `Pets: ${s.pets.cats} cat(s), ${s.pets.dogs} dog(s)`, `Smoking: ${s.smoker ? 'yes' : 'no'}`,
     ...(s.subsidy ? [`Rent subsidy: ${money(s.subsidyAmount)}/month${s.altProofOfPayment ? ', other proof of payment offered' : ''}`] : []),
-    ...Object.entries(s.optional).map(([k, v]) => `${k[0].toUpperCase() + k.slice(1)} (you chose to share): ${v}`)];
+    ...Object.entries(s.optional).map(([k, v]) => `${OPTIONAL_LABELS[k] || k} (you chose to share): ${v}`)];
   return h('article', { class: 'panel' },
     h('div', { class: 'step-head' }, h('h2', {}, l ? h('a', { href: `#/listing/${l.id}` }, l.title) : 'Listing removed'), h('span', { class: 'muted small' }, `Sent ${dateText(app.receivedAt.slice(0, 10))}`)),
     timeline(app), status,

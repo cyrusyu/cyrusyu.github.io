@@ -36,3 +36,5 @@ export function createApplication(state, listing, now = new Date()) {
   state.applications.push(app);
   return app;
 }
+
+export const OPTIONAL_LABELS = { employer: 'Job or school', schedule: 'Daily schedule', social: 'At home', wfh: 'Work from home', guests: 'Guests', about: 'Note to landlords' };
