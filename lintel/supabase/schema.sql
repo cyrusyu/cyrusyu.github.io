@@ -15,6 +15,9 @@
 create table if not exists public.app_settings (
   id boolean primary key default true check (id),
   demo_checks boolean not null default true,
+  bureau_name text not null default 'Demo Screening Bureau',
+  bureau_phone text not null default '(000) 000-0000',
+  bureau_site text not null default 'example.com/demo-bureau',
   commission_rate numeric(5,4) not null default 0.08 check (commission_rate between 0 and 0.25),
   app_fee_cap numeric(8,2) not null default 62.02,
   response_days int not null default 7 check (response_days >= 5)
@@ -372,3 +375,478 @@ create policy "lintel read own folder" on storage.objects for select to authenti
   using (bucket_id in ('listing-photos', 'avatars') and (storage.foldername(name))[1] = (select auth.uid()::text));
 
 -- APPLICATIONS-AND-MESSAGES (Task 3 continues below)
+-- ---------------------------------------------------------------------------------------------
+-- Applications. Status order: submitted -> conditional -> (consent) -> cleared | review -> approved
+-- -> leased; denied or withdrawn end it. Only the functions below change an application.
+create table if not exists public.applications (
+  id uuid primary key default gen_random_uuid(),
+  listing_id uuid not null references public.listings(id) on delete cascade,
+  renter_id uuid not null references auth.users(id) on delete cascade,
+  landlord_id uuid not null references auth.users(id) on delete cascade,
+  received_at timestamptz not null default clock_timestamp(),
+  status text not null default 'submitted'
+    check (status in ('submitted','conditional','cleared','review','approved','leased','denied','withdrawn')),
+  consent boolean not null default false,
+  snapshot jsonb not null,
+  meets jsonb not null,
+  records jsonb not null default '[]'::jsonb,
+  excluded_count int not null default 0,
+  review_due timestamptz,
+  response jsonb,
+  assessment jsonb,
+  notice text,
+  stopped_at int,
+  commission jsonb
+);
+create unique index if not exists applications_one_open on public.applications (listing_id, renter_id)
+  where status not in ('denied', 'withdrawn');
+create index if not exists applications_landlord_idx on public.applications (landlord_id);
+alter table public.applications enable row level security;
+revoke all on public.applications from anon, authenticated;
+grant select on public.applications to authenticated;
+drop policy if exists "participants read applications" on public.applications;
+create policy "participants read applications" on public.applications for select to authenticated
+  using (renter_id = (select auth.uid()) or landlord_id = (select auth.uid()));
+
+drop policy if exists "applicants see their listings" on public.listings;
+create policy "applicants see their listings" on public.listings for select to authenticated
+  using (exists (select 1 from public.applications a where a.listing_id = listings.id and a.renter_id = (select auth.uid())));
+
+create table if not exists public.application_events (
+  id bigint generated always as identity primary key,
+  application_id uuid not null references public.applications(id) on delete cascade,
+  actor uuid,
+  status text not null,
+  note text,
+  at timestamptz not null default clock_timestamp()
+);
+alter table public.application_events enable row level security;
+revoke all on public.application_events from anon, authenticated;
+grant select on public.application_events to authenticated;
+drop policy if exists "participants read events" on public.application_events;
+create policy "participants read events" on public.application_events for select to authenticated
+  using (exists (select 1 from public.applications a where a.id = application_id
+                 and (a.renter_id = (select auth.uid()) or a.landlord_id = (select auth.uid()))));
+
+-- Background-check results, written by the screening edge function (service role).
+create table if not exists public.screening_results (
+  application_id uuid primary key references public.applications(id) on delete cascade,
+  records jsonb not null default '[]'::jsonb,
+  provider text not null default 'demo',
+  created_at timestamptz not null default now()
+);
+alter table public.screening_results enable row level security;
+revoke all on public.screening_results from anon, authenticated;
+
+create table if not exists public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  application_id uuid not null unique references public.applications(id) on delete cascade,
+  landlord_id uuid not null references auth.users(id) on delete cascade,
+  amount numeric(10,2) not null check (amount >= 0),
+  rate numeric(5,4) not null,
+  status text not null default 'pending' check (status in ('pending','sent','paid','void')),
+  stripe_invoice_id text,
+  created_at timestamptz not null default now()
+);
+alter table public.invoices enable row level security;
+revoke all on public.invoices from anon, authenticated;
+grant select on public.invoices to authenticated;
+drop policy if exists "landlord reads own invoices" on public.invoices;
+create policy "landlord reads own invoices" on public.invoices for select to authenticated
+  using (landlord_id = (select auth.uid()));
+
+-- Helpers ------------------------------------------------------------------------------------
+create or replace function public.num_text(n numeric) returns text language sql immutable as $$
+  select case when n = trunc(n) then trunc(n)::text else rtrim(rtrim(n::text, '0'), '.') end
+$$;
+
+-- Same reasons, word for word, as js/rules/screening.js meetsStandards().
+create or replace function public.meets_standards(s jsonb, l public.listings) returns jsonb
+language plpgsql immutable as $$
+declare
+  reasons text[] := '{}';
+  subsidy numeric := case when coalesce((s->>'subsidy')::boolean, false) then coalesce((s->>'subsidyAmount')::numeric, 0) else 0 end;
+  share numeric := greatest(l.rent - subsidy, 0);
+  waived boolean := coalesce((s->>'subsidy')::boolean, false) and coalesce((s->>'altProofOfPayment')::boolean, false);
+begin
+  if l.income_multiple > 0 and coalesce((s->>'monthlyIncome')::numeric, 0) < share * l.income_multiple then
+    reasons := reasons || format('Monthly income is below %s× the renter’s share of rent.', num_text(l.income_multiple));
+  end if;
+  if l.min_credit > 0 and not waived and not (coalesce((s->>'creditScore')::int, 0) >= l.min_credit) then
+    reasons := reasons || format('Credit score is below %s.', l.min_credit);
+  end if;
+  if coalesce((s#>>'{pets,dogs}')::int, 0) > 0 and l.dogs = 'none' then
+    reasons := reasons || 'Dogs are not allowed in this unit (assistance animals are not pets and are always allowed).'::text;
+  end if;
+  if coalesce((s#>>'{pets,cats}')::int, 0) > 0 and not l.cats then
+    reasons := reasons || 'Cats are not allowed in this unit (assistance animals are not pets and are always allowed).'::text;
+  end if;
+  if coalesce((s->>'smoker')::boolean, false) and not l.smoking_allowed then
+    reasons := reasons || 'Smoking is not allowed in this unit.'::text;
+  end if;
+  if l.max_occupants > 0 and coalesce((s->>'occupants')::int, 1) > l.max_occupants then
+    reasons := reasons || format('More than %s occupants.', l.max_occupants);
+  end if;
+  return jsonb_build_object('meets', coalesce(array_length(reasons, 1), 0) = 0, 'reasons', to_jsonb(reasons));
+end $$;
+
+create or replace function public.app_log(a uuid, st text, note text default null) returns void
+language sql security definer set search_path = public as $$
+  insert into application_events (application_id, actor, status, note) values (a, auth.uid(), st, note)
+$$;
+revoke all on function public.app_log(uuid, text, text) from anon, authenticated, public;
+
+create or replace function public.app_get(p_id uuid, p_role text) returns public.applications
+language plpgsql security definer set search_path = public as $$
+declare a applications;
+begin
+  select * into a from applications where id = p_id for update;
+  if not found then raise exception 'Application not found.'; end if;
+  if p_role = 'landlord' and a.landlord_id is distinct from auth.uid() then raise exception 'Only the landlord can do this.'; end if;
+  if p_role = 'renter' and a.renter_id is distinct from auth.uid() then raise exception 'Only the applicant can do this.'; end if;
+  return a;
+end $$;
+revoke all on function public.app_get(uuid, text) from anon, authenticated, public;
+
+create or replace function public.step_index(st text, stopped int) returns int language sql immutable as $$
+  select case st when 'submitted' then 1 when 'conditional' then 2 when 'review' then 3 when 'cleared' then 4
+    when 'approved' then 5 when 'leased' then 6 else coalesce(stopped, 1) end
+$$;
+
+-- Applying ------------------------------------------------------------------------------------
+create or replace function public.apply_to_listing(p_listing uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  l listings;
+  p renter_profiles;
+  cred verifications;
+  inc verifications;
+  existing uuid;
+  opt jsonb := '{}'::jsonb;
+  k text;
+  snap jsonb;
+  new_id uuid;
+begin
+  if uid is null then raise exception 'Sign in to apply.'; end if;
+  select * into l from listings where id = p_listing;
+  if not found or l.status <> 'published' then raise exception 'This home is not taking applications.'; end if;
+  if l.owner_id = uid then raise exception 'You can''t apply to your own listing.'; end if;
+  select id into existing from applications where listing_id = p_listing and renter_id = uid and status not in ('denied','withdrawn');
+  if existing is not null then return existing; end if;
+  if not (is_verified(uid, 'identity') and is_verified(uid, 'credit') and is_verified(uid, 'income')) then
+    raise exception 'Verify your ID, credit and income in your renter profile first.';
+  end if;
+  select * into p from renter_profiles where user_id = uid;
+  if not found or btrim(p.full_name) = '' then raise exception 'Add your full name to your renter profile first.'; end if;
+  select * into cred from verifications where user_id = uid and kind = 'credit';
+  select * into inc from verifications where user_id = uid and kind = 'income';
+
+  if coalesce((p.share->>'employer')::boolean, false) and btrim(p.employer) <> '' then opt := opt || jsonb_build_object('employer', p.employer); end if;
+  foreach k in array array['schedule','social','guests','about'] loop
+    if coalesce((p.share->>k)::boolean, false) and coalesce(btrim(p.lifestyle->>k), '') <> '' then
+      opt := opt || jsonb_build_object(k, left(p.lifestyle->>k, 400));
+    end if;
+  end loop;
+  if coalesce((p.share->>'wfh')::boolean, false) then
+    opt := opt || jsonb_build_object('wfh', case when coalesce((p.lifestyle->>'wfh')::boolean, false) then 'Works from home' else 'Works on site' end);
+  end if;
+
+  snap := jsonb_build_object(
+    'name', btrim(p.full_name), 'identityVerified', true, 'incomeVerified', true,
+    'monthlyIncome', coalesce((inc.detail->>'monthly_income')::numeric, 0),
+    'creditScore', coalesce((cred.detail->>'score')::int, 0), 'bureau', coalesce(cred.detail->>'bureau', ''),
+    'occupants', p.occupants, 'moveIn', p.move_in, 'pets', jsonb_build_object('cats', p.cats, 'dogs', p.dogs),
+    'smoker', p.smoker, 'subsidy', p.subsidy, 'subsidyAmount', p.subsidy_amount, 'altProofOfPayment', p.alt_proof_of_payment,
+    'optional', opt);
+  insert into applications (listing_id, renter_id, landlord_id, snapshot, meets)
+  values (p_listing, uid, l.owner_id, snap, meets_standards(snap, l)) returning id into new_id;
+  perform app_log(new_id, 'submitted');
+  return new_id;
+end $$;
+
+-- Landlord and renter steps ---------------------------------------------------------------------
+create or replace function public.app_conditional(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'landlord'); earlier record;
+begin
+  if a.status <> 'submitted' then raise exception 'Only a new application can get a conditional yes.'; end if;
+  if exists (select 1 from listings where id = a.listing_id and status = 'rented') then raise exception 'This home is already rented.'; end if;
+  -- California (AB 2493): consider applications in the order received.
+  select snapshot->>'name' as name into earlier from applications
+  where listing_id = a.listing_id and received_at < a.received_at and status = 'submitted' and (meets->>'meets')::boolean
+  order by received_at limit 1;
+  if found then raise exception 'Decide on % first: they applied earlier and meet your standards.', earlier.name; end if;
+  update applications set status = 'conditional' where id = p_id;
+  perform app_log(p_id, 'conditional');
+end $$;
+
+create or replace function public.app_consent(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'renter');
+begin
+  if a.status <> 'conditional' then raise exception 'Consent is asked for only after a conditional yes.'; end if;
+  update applications set consent = true where id = p_id;
+  perform app_log(p_id, 'consent');
+end $$;
+
+create or replace function public.app_run_check(p_id uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  a applications := app_get(p_id, 'landlord');
+  raw jsonb;
+  kept jsonb;
+  s app_settings := settings();
+  next_status text;
+begin
+  if a.status <> 'conditional' then raise exception 'Background checks run only after a conditional yes.'; end if;
+  if not a.consent then raise exception 'The renter has not given consent for a background check yet.'; end if;
+  select records into raw from screening_results where application_id = p_id;
+  if raw is null then
+    if s.demo_checks then raw := '[]'::jsonb; else raise exception 'The background check is still running. Try again in a few minutes.'; end if;
+  end if;
+  -- Fair-chance rules: only adult convictions that are not sealed or expunged may be considered.
+  select coalesce(jsonb_agg(r), '[]'::jsonb) into kept from jsonb_array_elements(raw) r
+  where r->>'outcome' = 'conviction' and not coalesce((r->>'sealed')::boolean, false)
+    and not coalesce((r->>'juvenile')::boolean, false) and not coalesce((r->>'expunged')::boolean, false);
+  next_status := case when jsonb_array_length(kept) > 0 then 'review' else 'cleared' end;
+  update applications set records = kept, excluded_count = jsonb_array_length(raw) - jsonb_array_length(kept), status = next_status,
+    review_due = case when next_status = 'review' then now() + make_interval(days => s.response_days) end
+  where id = p_id;
+  perform app_log(p_id, next_status);
+  return next_status;
+end $$;
+
+create or replace function public.app_assess(p_id uuid, p_assessment jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'landlord');
+begin
+  if a.status <> 'review' then raise exception 'No record to assess.'; end if;
+  update applications set assessment = jsonb_build_object(
+    'nature', left(coalesce(p_assessment->>'nature', ''), 1000), 'timeSince', left(coalesce(p_assessment->>'timeSince', ''), 1000),
+    'rehabilitation', left(coalesce(p_assessment->>'rehabilitation', ''), 1000), 'relevance', left(coalesce(p_assessment->>'relevance', ''), 1000),
+    'at', now()) where id = p_id;
+  perform app_log(p_id, 'assessment');
+end $$;
+
+create or replace function public.app_respond(p_id uuid, p_text text) returns void
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'renter');
+begin
+  if a.status <> 'review' then raise exception 'Nothing to respond to.'; end if;
+  if btrim(coalesce(p_text, '')) = '' then raise exception 'Write a response first.'; end if;
+  update applications set response = jsonb_build_object('text', left(btrim(p_text), 4000), 'at', now()) where id = p_id;
+  perform app_log(p_id, 'response');
+end $$;
+
+create or replace function public.can_decide_on_record(a public.applications) returns boolean
+language sql stable as $$
+  select a.status = 'review'
+    and a.assessment is not null
+    and coalesce(btrim(a.assessment->>'nature'), '') <> '' and coalesce(btrim(a.assessment->>'timeSince'), '') <> ''
+    and coalesce(btrim(a.assessment->>'rehabilitation'), '') <> '' and coalesce(btrim(a.assessment->>'relevance'), '') <> ''
+    and (a.response is not null or now() >= a.review_due)
+$$;
+
+create or replace function public.app_allowed_denial_reasons(p_id uuid) returns text[]
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'landlord'); out text[] := '{}'; recs text;
+begin
+  select coalesce(array_agg(x), '{}') into out from jsonb_array_elements_text(a.meets->'reasons') x;
+  if a.status = 'review' and jsonb_array_length(a.records) > 0 then
+    select string_agg(format('%s (%s)', r->>'offense', r->>'year'), ', ') into recs from jsonb_array_elements(a.records) r;
+    out := array[btrim(format('After an individualized assessment of %s: %s', recs, coalesce(a.assessment->>'relevance', '')))] || out;
+  end if;
+  if exists (select 1 from applications o where o.listing_id = a.listing_id and o.status = 'leased' and o.id <> a.id) then
+    out := out || 'The home was rented to an applicant who applied earlier.'::text;
+  end if;
+  return out;
+end $$;
+
+create or replace function public.adverse_action_notice(p_name text, p_address text, p_reasons text[]) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare s app_settings := settings();
+begin
+  return concat_ws(E'\n',
+    format('Notice of adverse action — %s', to_char(now(), 'YYYY-MM-DD')), '',
+    format('Dear %s,', p_name), '',
+    format('Your application for %s was not approved.', p_address), '',
+    'Reasons:', (select string_agg('• ' || r, E'\n') from unnest(p_reasons) r), '',
+    format('This decision was based in whole or in part on information in a consumer report from %s (%s, %s).', s.bureau_name, s.bureau_phone, s.bureau_site),
+    format('%s did not make this decision and cannot tell you why it was made.', s.bureau_name), '',
+    format('You have the right to a free copy of your report from %s if you ask within 60 days of this notice,', s.bureau_name),
+    'and the right to dispute the accuracy or completeness of anything in it with the bureau.', '',
+    'Sent through Lintel on behalf of the landlord. (Fair Credit Reporting Act; California Civil Code 1785.20.)');
+end $$;
+
+create or replace function public.app_deny(p_id uuid, p_reasons text[]) returns void
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'landlord'); allowed text[]; l listings;
+begin
+  if a.status not in ('submitted','conditional','cleared','review') then raise exception 'This application is already decided.'; end if;
+  if coalesce(array_length(p_reasons, 1), 0) = 0 then raise exception 'Give at least one reason. The renter gets it in writing.'; end if;
+  if a.status = 'review' and not can_decide_on_record(a) then
+    raise exception 'Finish the individualized assessment and wait for the renter''s response or the end of the response window.';
+  end if;
+  allowed := app_allowed_denial_reasons(p_id);
+  if not (p_reasons <@ allowed) then raise exception 'You can decline only for the listed reasons.'; end if;
+  select * into l from listings where id = a.listing_id;
+  update applications set status = 'denied', stopped_at = step_index(a.status, a.stopped_at),
+    notice = adverse_action_notice(a.snapshot->>'name', l.address || ', ' || l.city, p_reasons)
+  where id = p_id;
+  perform app_log(p_id, 'denied');
+end $$;
+
+create or replace function public.app_approve(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'landlord');
+begin
+  if a.status not in ('conditional','cleared','review') then raise exception 'Give a conditional yes and finish or skip the background check first.'; end if;
+  if exists (select 1 from listings where id = a.listing_id and status = 'rented') then raise exception 'This home is already rented.'; end if;
+  update applications set status = 'approved' where id = p_id;
+  perform app_log(p_id, 'approved');
+end $$;
+
+create or replace function public.app_sign_lease(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'renter'); l listings; s app_settings := settings(); amt numeric;
+begin
+  if a.status <> 'approved' then raise exception 'Only an approved application can sign a lease.'; end if;
+  select * into l from listings where id = a.listing_id for update;
+  if l.status = 'rented' then raise exception 'This home is already rented.'; end if;
+  amt := round(l.rent * s.commission_rate, 2);
+  update applications set status = 'leased', commission = jsonb_build_object('amount', amt, 'rate', s.commission_rate, 'paidBy', 'landlord') where id = p_id;
+  update listings set status = 'rented' where id = l.id;
+  insert into invoices (application_id, landlord_id, amount, rate) values (p_id, a.landlord_id, amt, s.commission_rate);
+  perform app_log(p_id, 'leased');
+end $$;
+
+create or replace function public.app_withdraw(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare a applications := app_get(p_id, 'renter');
+begin
+  if a.status in ('leased','denied','withdrawn') then return; end if;
+  update applications set status = 'withdrawn', stopped_at = step_index(a.status, a.stopped_at) where id = p_id;
+  perform app_log(p_id, 'withdrawn');
+end $$;
+
+-- Who may call what
+do $$ declare f text; begin
+  foreach f in array array['apply_to_listing(uuid)','app_conditional(uuid)','app_consent(uuid)','app_run_check(uuid)',
+    'app_assess(uuid, jsonb)','app_respond(uuid, text)','app_allowed_denial_reasons(uuid)','app_deny(uuid, text[])',
+    'app_approve(uuid)','app_sign_lease(uuid)','app_withdraw(uuid)'] loop
+    execute format('revoke all on function public.%s from anon, public', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+revoke all on function public.adverse_action_notice(text, text, text[]) from anon, authenticated, public;
+
+-- ---------------------------------------------------------------------------------------------
+-- Messages: one thread per renter and listing. Landlord messages are checked for questions about
+-- protected traits.
+create table if not exists public.threads (
+  id uuid primary key default gen_random_uuid(),
+  listing_id uuid not null references public.listings(id) on delete cascade,
+  renter_id uuid not null references auth.users(id) on delete cascade,
+  landlord_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  last_message_at timestamptz not null default now(),
+  unique (listing_id, renter_id)
+);
+create table if not exists public.messages (
+  id bigint generated always as identity primary key,
+  thread_id uuid not null references public.threads(id) on delete cascade,
+  sender_id uuid not null references auth.users(id) on delete cascade,
+  body text not null check (char_length(btrim(body)) between 1 and 2000),
+  created_at timestamptz not null default clock_timestamp()
+);
+alter table public.threads enable row level security;
+alter table public.messages enable row level security;
+revoke all on public.threads, public.messages from anon, authenticated;
+grant select on public.threads, public.messages to authenticated;
+drop policy if exists "participants read threads" on public.threads;
+create policy "participants read threads" on public.threads for select to authenticated
+  using (renter_id = (select auth.uid()) or landlord_id = (select auth.uid()));
+drop policy if exists "participants read messages" on public.messages;
+create policy "participants read messages" on public.messages for select to authenticated
+  using (exists (select 1 from public.threads t where t.id = thread_id
+                 and (t.renter_id = (select auth.uid()) or t.landlord_id = (select auth.uid()))));
+
+create or replace function public.send_message(p_listing uuid, p_thread uuid, p_body text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); t threads; l listings; f record;
+begin
+  if uid is null then raise exception 'Sign in to send messages.'; end if;
+  if btrim(coalesce(p_body, '')) = '' then raise exception 'Write a message first.'; end if;
+  if p_thread is not null then
+    select * into t from threads where id = p_thread;
+    if not found or uid not in (t.renter_id, t.landlord_id) then raise exception 'Conversation not found.'; end if;
+  else
+    select * into l from listings where id = p_listing and status = 'published';
+    if not found then raise exception 'This home is not taking messages.'; end if;
+    if l.owner_id = uid then raise exception 'Reply from your inbox.'; end if;
+    insert into threads (listing_id, renter_id, landlord_id) values (l.id, uid, l.owner_id)
+    on conflict (listing_id, renter_id) do update set last_message_at = threads.last_message_at
+    returning * into t;
+  end if;
+  if uid = t.landlord_id then
+    for f in select * from fair_housing_findings(p_body, 'message') loop
+      raise exception '%', f.why using errcode = 'check_violation', hint = f.phrase;
+    end loop;
+  end if;
+  insert into messages (thread_id, sender_id, body) values (t.id, uid, btrim(p_body));
+  update threads set last_message_at = now() where id = t.id;
+  return t.id;
+end $$;
+revoke all on function public.send_message(uuid, uuid, text) from anon, public;
+grant execute on function public.send_message(uuid, uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- Reviews of landlords, only from renters who signed a lease with them; reports to the Lintel team.
+create table if not exists public.reviews (
+  id uuid primary key default gen_random_uuid(),
+  landlord_id uuid not null references auth.users(id) on delete cascade,
+  renter_id uuid not null references auth.users(id) on delete cascade,
+  stars int not null check (stars between 1 and 5),
+  body text not null default '' check (char_length(body) <= 1000),
+  created_at timestamptz not null default now(),
+  unique (landlord_id, renter_id)
+);
+alter table public.reviews enable row level security;
+revoke all on public.reviews from anon, authenticated;
+grant select on public.reviews to anon, authenticated;
+drop policy if exists "reviews are public" on public.reviews;
+create policy "reviews are public" on public.reviews for select to anon, authenticated using (true);
+
+create or replace function public.add_review(p_landlord uuid, p_stars int, p_body text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); new_id uuid;
+begin
+  if not exists (select 1 from applications where renter_id = uid and landlord_id = p_landlord and status = 'leased') then
+    raise exception 'You can review a landlord after signing a lease with them.';
+  end if;
+  insert into reviews (landlord_id, renter_id, stars, body) values (p_landlord, uid, p_stars, left(coalesce(p_body, ''), 1000))
+  returning id into new_id;
+  return new_id;
+end $$;
+revoke all on function public.add_review(uuid, int, text) from anon, public;
+grant execute on function public.add_review(uuid, int, text) to authenticated;
+
+create table if not exists public.reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter_id uuid not null default auth.uid() references auth.users(id) on delete set null,
+  target_type text not null check (target_type in ('listing','found_listing','profile','message','application')),
+  target_id text not null check (char_length(target_id) <= 100),
+  reason text not null check (char_length(btrim(reason)) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+alter table public.reports enable row level security;
+revoke all on public.reports from anon, authenticated;
+grant insert on public.reports to authenticated;
+drop policy if exists "anyone signed in can report" on public.reports;
+create policy "anyone signed in can report" on public.reports for insert to authenticated with check (reporter_id = (select auth.uid()));
+
+-- Internal helpers are not part of the API.
+revoke all on function public.listings_guard() from anon, authenticated, public;
+revoke all on function public.handle_new_user() from anon, authenticated, public;
+revoke all on function public.sync_badges() from anon, authenticated, public;
