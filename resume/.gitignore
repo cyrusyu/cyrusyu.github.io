@@ -1,0 +1,11 @@
+# LaTeX build files (the .tex and .pdf are kept)
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Contact details and the built PDF that contains them (the repository is public)
+contact.tex
+*.pdf

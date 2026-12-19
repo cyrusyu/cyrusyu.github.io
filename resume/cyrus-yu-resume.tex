@@ -1,0 +1,195 @@
+% Author: Cyrus Yu
+% Build: run `make` in this folder (or `latexmk -pdf cyrus-yu-resume.tex`).
+%
+% Phone and email live in contact.tex, next to this file. It is not committed, because the
+% repository is public. It holds two lines:
+%   \def\resumePhone{+1 (000) 000-0000}
+%   \def\resumeEmail{name@example.com}
+% Without it the resume still builds, minus phone and email, and the build warns.
+
+%----------SETUP----------
+
+\documentclass[letterpaper,11pt]{article}
+
+% --- Geometry and color ---
+\usepackage[margin=0.5in]{geometry}
+\usepackage[dvipsnames]{xcolor}
+
+% --- Styling and functionality ---
+\usepackage{titlesec}      % Custom section titles
+\usepackage{enumitem}      % List control
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{tabularx}
+
+% --- PDF accessibility and language settings ---
+\usepackage[english]{babel}
+\ifdefined\pdfgentounicode
+  \input{glyphtounicode}
+  \pdfgentounicode=1
+\fi
+
+% --- PDF metadata (shows in the browser tab and in applicant tracking systems) ---
+\hypersetup{
+  pdftitle={Cyrus Yu - Resume},
+  pdfauthor={Cyrus Yu},
+  pdfsubject={Resume},
+  pdfkeywords={Mechanical Engineering, HV Batteries, Diagnostics, Firmware, Python, Automation}
+}
+
+% --- Header and footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% --- General formatting ---
+\urlstyle{same}
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+
+% --- Section titles ---
+\titleformat{\section}{
+  \vspace{-4pt}\scshape\raggedright\large
+}{}{0em}{}[\color{black}\titlerule \vspace{-5pt}]
+
+%---------- Custom commands ----------
+
+% A bullet
+\newcommand{\resumeItem}[1]{
+  \item{\small #1 \vspace{-2pt}}
+}
+
+% A job or education entry: {title}{dates}{organization}{right-hand note}
+\newcommand{\resumeSubheading}[4]{
+  \vspace{-2pt}\item
+    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{#1} & #2 \\
+      \textit{\small#3} & \textit{\small #4} \\
+    \end{tabular*}\vspace{-7pt}
+}
+
+% A project entry
+\newcommand{\resumeProjectHeading}[2]{
+    \item
+    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
+      \small#1 & #2 \\
+    \end{tabular*}\vspace{-7pt}
+}
+
+% --- List environments ---
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{\begin{itemize}}
+\newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-5pt}}
+
+%----------RESUME----------
+
+% --- Contact details (see the note at the top) ---
+\InputIfFileExists{contact.tex}{}{%
+  \PackageWarningNoLine{resume}{contact.tex not found: the PDF has no phone or email}%
+  \def\resumePhone{}\def\resumeEmail{}}
+
+\begin{document}
+
+%----------HEADING----------
+
+\begin{center}
+    {\Huge \bfseries Cyrus Yu} \\ \vspace{1pt}
+    {\small
+    \ifx\resumePhone\empty\else \resumePhone{} $|$ \fi
+    \ifx\resumeEmail\empty\else \href{mailto:\resumeEmail}{\underline{\resumeEmail}} $|$ \fi
+    \href{https://www.linkedin.com/in/cyrusyu/}{\underline{linkedin.com/in/cyrusyu/}} $|$
+    \href{https://cyrusyu.github.io/}{\underline{cyrusyu.github.io}}
+    }
+\end{center}
+
+
+%-----------EXPERIENCE-----------
+
+\section{Experience}
+
+    \resumeSubHeadingListStart
+
+        \resumeSubheading
+        {Software Product Engineer Intern}{Sep 2026 -- Dec 2026}
+        {Tesla $|$ Semi High Voltage \& Thermal Systems}{}
+        \resumeItemListStart
+            \resumeItem{\textbf{Thermal Firmware Fix:} Root-caused the fleet's two noisiest DTCs (6$\times$ the next): a rail misconfig latched false pump MIA and stall faults after shutdown. Fixed the config and gated MIA on power; shipped fleet-wide.}
+            \resumeItem{\textbf{HV Pack Self-Test Tool:} Built the first way to validate a removed HV pack off the truck: self-tests over a custom harness for LV power, Ethernet, pyro, BMBs, shunt, and contactors that catch faults before reinstall.}
+            \resumeItem{\textbf{HV Sense Line Diagnostics:} Built a diagnostic tree for sense line faults that keep subpacks offline, with service procedures and CAN-based autodiag that pinpoints the failed line; released to all Semi techs.}
+            \resumeItem{\textbf{Pyro Autodiag:} Added detection of fired pyros and hardware overcurrent to autodiag, ending false alerts.}
+            \resumeItem{\textbf{Thermal Service UI \& Docs:} Designed the Semi's first refrigerant, HVAC, and coolant service panels with live DTCs, 3D parts, and P\&ID flow maps that trace failures; wrote the first thermal Theory of Operation.}
+            \resumeItem{\textbf{Module Conditioner:} Fixed isoSPI, firmware-update, and logic bugs in a supplier's module charging tool.}
+        \resumeItemListEnd
+
+        \resumeSubheading
+        {Spacecraft Components Engineer Intern}{May 2026 -- Aug 2026}
+        {Rocket Lab}{}
+        \resumeItemListStart
+            \resumeItem{\textbf{Pre-Ship Review Automation:} Redesigned the pre-ship review workflow, cutting engineering time by over 60\%; wrote Python scripts that pull MES data to fully automate end item data packages and certificates of conformance.}
+            \resumeItem{\textbf{Test Automation:} Wrote the torque test sections of the reaction wheel ATP; built Python tools that evaluate vibration test data, flag missing results, and generate report plots and acceptance criteria.}
+            \resumeItem{\textbf{Reliability:} Led RCAs on recurring wheel NCRs; designed life tests that lowered aging wheels' risk scores.}
+        \resumeItemListEnd
+
+        \resumeSubheading
+        {Electromechanical Lead}{Sep 2024 -- Present}
+        {Battery Workforce Challenge $|$ University Design Team}{}
+        \resumeItemListStart
+            \resumeItem{\textbf{HV Pack Design:} Led mechanical design of eleven 10s26p modules for a Ram ProMaster HV pack, balancing thermals, density, structure, and DFM; coordinated wire bonding and cold plates with Stellantis and Dana.}
+            \resumeItem{\textbf{Validation:} Ran DFMEA, kept compliance records, and validated the BDU and modules at competition.}
+        \resumeItemListEnd
+
+        \resumeSubheading
+        {Mechanical Process Engineer Intern}{Sep 2025 -- Dec 2025}
+        {Kardium}{}
+        \resumeItemListStart
+            \resumeItem{\textbf{Manufacturing Kaizens:} Led RCAs on production non-conformances; corrective actions ended recurring issues.}
+            \resumeItem{\textbf{Process Control:} Queried production data in SQL and automated SPC charts and quality alerts with VBA.}
+            \resumeItem{\textbf{Jig Design:} Designed and iterated production jigs to speed up assembly and validate equipment.}
+        \resumeItemListEnd
+
+        \resumeSubheading
+        {Engineering Analyst Intern}{Jan 2025 -- Apr 2025}
+        {Toyota}{}
+        \resumeItemListStart
+            \resumeItem{\textbf{Decarbonization Kaizen:} Led a project to decarbonize the plant HVAC hot water loop, identifying ways to cut natural gas demand by 52\%; wrote a roadmap to fully eliminate its CO\textsubscript{2} emissions.}
+            \resumeItem{\textbf{HVAC Controls:} Ran heat load analyses, upgraded metering, installed control panels, and programmed PLCs.}
+            \resumeItem{\textbf{PLC Automation:} Built a VBA/RSLinx tool feeding production schedules to PLCs; cut programming time 98\%.}
+        \resumeItemListEnd
+
+        \resumeSubheading
+        {Project Management Engineer Intern}{Jan 2023 -- Apr 2023}
+        {Tesla}{}
+        \resumeItemListStart
+            \resumeItem{\textbf{Project Coordination:} Coordinated cross-functional teams and technicians on an international equipment deployment, writing precision manufacturing workflows; automated ERP reporting with VBA and Power BI.}
+        \resumeItemListEnd
+
+    \resumeSubHeadingListEnd
+
+%-----------PROJECTS-----------
+
+\section{Projects}
+
+    \resumeSubHeadingListStart
+
+        \resumeProjectHeading
+        {\textbf{4-DOF Robotic Arm} $|$ \emph{CAD, FEA, Topology Optimization, Inverse Kinematics, MATLAB, C++, YOLO}}{}
+            \resumeItemListStart
+                \resumeItem{\textbf{Design \& Control:} Designed and built a modular servo-driven pick-and-place arm with topology-optimized, FEA-checked links, inverse kinematics mapped in MATLAB, and C++ sorting driven by a YOLO model I trained.}
+            \resumeItemListEnd
+
+    \resumeSubHeadingListEnd
+
+%-----------EDUCATION-----------
+
+\section{Education}
+
+    \resumeSubHeadingListStart
+        \resumeSubheading
+        {University of Waterloo}{Sep 2022 -- Apr 2027}
+        {Bachelor of Applied Science, Honours Mechanical Engineering}{}
+    \resumeSubHeadingListEnd
+
+\end{document}
