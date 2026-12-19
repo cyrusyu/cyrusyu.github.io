@@ -1,0 +1,94 @@
+% Every line the resumes can use, in one place. Each version (ev-battery.tex, aerospace.tex,
+% hardware-product.tex) picks and orders these, so a fact is worded once and never drifts.
+%
+% Rules for this file: only what Cyrus did, as Cyrus or the site describes it; nothing confidential
+% from an employer (no internal tool names, fleet data, defect internals or supplier issues).
+
+%---------- Header and education ----------
+
+\newcommand{\resumeHeader}{
+\begin{center}
+    {\Huge \bfseries Cyrus Yu} \\ \vspace{1pt}
+    {\small
+    \ifx\resumePhone\empty\else \resumePhone{} $|$ \fi
+    \ifx\resumeEmail\empty\else \href{mailto:\resumeEmail}{\underline{\resumeEmail}} $|$ \fi
+    \href{https://www.linkedin.com/in/cyrusyu/}{\underline{linkedin.com/in/cyrusyu/}} $|$
+    \href{https://cyrusyu.github.io/}{\underline{cyrusyu.github.io}}
+    }
+\end{center}
+}
+
+\newcommand{\resumeEducation}{
+\section{Education}
+    \resumeSubHeadingListStart
+        \resumeSubheading
+        {University of Waterloo}{Sep 2022 -- Present}
+        {Bachelor of Applied Science, Honours Mechanical Engineering}{Expected 2028}
+    \resumeSubHeadingListEnd
+}
+
+%---------- Tesla, Software Product Engineer Intern ----------
+
+\newcommand{\headTeslaSemi}{\resumeSubheading
+  {Software Product Engineer Intern}{Sep 2026 -- Dec 2026}
+  {Tesla Semi $|$ High Voltage \& Thermal Systems}{}}
+\newcommand{\tsFirmware}{\resumeItem{\textbf{Firmware Fix:} Root-caused high-volume false coolant pump faults to a firmware power-rail misconfiguration and fixed it without masking real stalls; released in production vehicle firmware.}}
+\newcommand{\tsHVDiag}{\resumeItem{\textbf{HV Diagnostics:} Field-diagnosed HV sense line faults, wrote service procedures and a diagnostic tree released to technicians, and built automated CAN diagnostics that isolate the faulty line and detect fired pyro fuses.}}
+\newcommand{\tsPack}{\resumeItem{\textbf{Pack Validation:} Developed off-truck self-tests for HV pack LV power, comms, pyro, BMBs, shunt, and contactors, so technicians can verify a repaired pack before sealing and reinstalling it.}}
+\newcommand{\tsThermalUI}{\resumeItem{\textbf{Thermal Service UI:} Designed refrigerant, HVAC, and coolant service panels with signals, fault codes, interactive 3D components, and P\&ID flow views that highlight faulty parts; wrote the thermal Theory of Operation.}}
+\newcommand{\tsModule}{\resumeItem{\textbf{Module Tool:} Fixed isoSPI comms in a module conditioning tool; built a BMB voltage and thermistor readout.}}
+
+%---------- Rocket Lab, Spacecraft Components Engineer Intern ----------
+
+\newcommand{\headRocketLab}{\resumeSubheading
+  {Spacecraft Components Engineer Intern}{May 2026 -- Aug 2026}
+  {Rocket Lab}{}}
+\newcommand{\rlPreShip}{\resumeItem{\textbf{Pre-Ship Review Automation:} Redesigned the pre-ship review workflow, cutting engineering time over 60\%; wrote Python scripts pulling MES data to fully automate end item data packages and CoCs.}}
+\newcommand{\rlTest}{\resumeItem{\textbf{Test Automation:} Wrote the torque test sections of the acceptance test procedure; built Python scripts that evaluated reaction wheel vibration data, flagged missing results, and generated report plots and acceptance criteria.}}
+\newcommand{\rlRCA}{\resumeItem{\textbf{Root Cause Analysis:} Investigated NCRs and led RCAs to resolve recurring reaction wheel issues.}}
+\newcommand{\rlLife}{\resumeItem{\textbf{Life Extension Testing:} Designed and ran tests on aging reaction wheels, lowering their risk score.}}
+
+%---------- Battery Workforce Challenge, Electromechanical Lead ----------
+
+\newcommand{\headBWC}{\resumeSubheading
+  {Electromechanical Lead}{Sep 2024 -- Present}
+  {Battery Workforce Challenge $|$ University Design Team}{}}
+\newcommand{\bwcPack}{\resumeItem{\textbf{Pack Design:} Led mechanical design of a 110s26p, 21700-cell Ram ProMaster pack in SolidWorks: eleven modules with wire-bonded busbars and cell-level fusing on cold plates, joined by flexible HV busbars for module swaps.}}
+\newcommand{\bwcValidation}{\resumeItem{\textbf{Integration \& Validation:} Worked with Stellantis, Samsung, Hesse, and Dana to integrate their parts and set up validation tests; ran DFMEA and validated the BDU and modules at competition.}}
+
+%---------- Kardium, Mechanical Process Engineer Intern ----------
+
+\newcommand{\headKardium}{\resumeSubheading
+  {Mechanical Process Engineer Intern}{Sep 2025 -- Dec 2025}
+  {Kardium}{}}
+\newcommand{\kdRCA}{\resumeItem{\textbf{Manufacturing Kaizens:} Led RCAs on production non-conformances; corrective actions ended recurring issues.}}
+\newcommand{\kdSPC}{\resumeItem{\textbf{Process Control:} Queried production data in SQL and automated SPC charts and quality alerts with VBA.}}
+\newcommand{\kdJig}{\resumeItem{\textbf{Jig Design:} Designed and iterated production jigs to speed up assembly and validate equipment.}}
+
+%---------- Toyota, Engineering Analyst Intern ----------
+
+\newcommand{\headToyota}{\resumeSubheading
+  {Engineering Analyst Intern}{Jan 2025 -- Apr 2025}
+  {Toyota}{}}
+\newcommand{\tyDecarb}{\resumeItem{\textbf{Decarbonization Kaizen:} Led a project to decarbonize the plant-wide HVAC hot water loop, identifying ways to cut natural gas demand by 52\%; wrote a roadmap to fully eliminate its CO\textsubscript{2} emissions.}}
+\newcommand{\tyHVAC}{\resumeItem{\textbf{HVAC Controls:} Ran heat load analyses, upgraded metering, installed control panels, and programmed PLCs.}}
+\newcommand{\tyPLC}{\resumeItem{\textbf{PLC Automation:} Built a VBA/RSLinx tool feeding production schedules to PLCs; cut programming time 98\%.}}
+
+%---------- Tesla, Project Management Engineer Intern ----------
+
+\newcommand{\headTeslaPM}{\resumeSubheading
+  {Project Management Engineer Intern}{Jan 2023 -- Apr 2023}
+  {Tesla}{}}
+\newcommand{\tpWorkflow}{\resumeItem{\textbf{Project Coordination:} Developed precision manufacturing workflows, guided technicians through assembly, and coordinated cross-functional teams on an international equipment deployment.}}
+\newcommand{\tpShort}{\resumeItem{\textbf{Equipment Deployment:} Guided technicians through assembly and coordinated cross-functional teams.}}
+\newcommand{\tpERP}{\resumeItem{\textbf{ERP Reporting:} Automated ERP data aggregation with VBA and Power BI for live project tracking.}}
+
+%---------- Projects (from cyrusyu.github.io) ----------
+% One bullet each, inside \resumeProjectListStart ... \resumeProjectListEnd.
+
+\newcommand{\projArm}{\resumeItem{\textbf{4-DOF Robotic Arm:} Designed a modular servo arm with a worm-gear claw, lightened via topology optimization and FEA; mapped its workspace with IK in MATLAB and wrote C++ sorting driven by a YOLO model I trained.}}
+\newcommand{\projMX}{\resumeItem{\textbf{1990 Mazda MX-5:} Restoring it myself: replaced the clutch hydraulics, brakes, belts, and battery, flushed the coolant, and designed and printed a carbon-fibre PETG headlight bracket and cup holder.}}
+\newcommand{\projPropwash}{\resumeItem{\textbf{Quadcopter Propwash Study:} Built a 3D-printed rig to trace a quadcopter's propwash with incense smoke; throttle tests showed ground-effect outwash, recirculation, and vortex ring state, compared with published CFD.}}
+\newcommand{\projCarDrone}{\resumeItem{\textbf{Car-Drone:} Modelled and 3D printed a quadcopter whose four motors also drive it on land through gear reductions and bevel gears, with FPV video and a rudder for water; wired its electronics.}}
+\newcommand{\projHangboard}{\resumeItem{\textbf{Portable Hangboard:} Designed a fastener-free climbing hangboard that hooks over a pull-up bar; printed in annealed PLA with triangular infill, it holds over 40 kg per grip.}}
+\newcommand{\projFrosting}{\resumeItem{\textbf{Frosting Printer:} Designed in SolidWorks and programmed in ROBOTC a 3-axis cookie-decorating gantry that picks manual or automatic designs by recognizing the loaded platform, with an ultrasonic safety stop.}}
