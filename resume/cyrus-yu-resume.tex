@@ -114,16 +114,13 @@
 
         \resumeSubheading
         {Software Product Engineer Intern}{Sep 2026 -- Dec 2026}
-        {Tesla $|$ High Voltage \& Thermal Systems}{}
+        {Tesla Semi $|$ High Voltage \& Thermal Systems}{}
         \resumeItemListStart
-            \resumeItem{\textbf{Coolant Pump DTC Fix:} Fixed right coolant pump DTCs alerting over 5$\times$ more than the next group: corrected a rail misconfig that kept the pumps flagged as powered after shutdown, and added a power-off check to MIA alerts so real stalls still report. Released in factory and all downstream vehicle firmware.}
-            \resumeItem{\textbf{HV Sense Line Diagnostics:} Field-diagnosed trucks with faulty sense lines keeping subpacks offline; pulled CAD to draft service procedures and Toolbox articles into a diagnostic tree released for all service techs, and built autodiag logic on vehicle CAN data that directs techs to the correct lines.}
-            \resumeItem{\textbf{HVBCT Self-Tests:} Developed pack self-tests (LV power, Ethernet comms, pyro, BMB, shunt, pack contactor) so techs can validate an HV pack off the truck before sealing and reinstall, run as a suite or one by one.}
-            \resumeItem{\textbf{Pyro/HWOC Autodiag:} Added fired-pyro detection to autodiag, which had missed it and raised false alerts.}
-            \resumeItem{\textbf{Thermal Service UI:} Designed new refrigerant, HVAC, and coolant panels: signals, alerts/DTCs, tappable 3D components, and P\&ID flow maps where a faulty part pings red and highlights affected parts downstream.}
-            \resumeItem{\textbf{Theory of Operation:} Drafted and published the thermal management system ToO, which didn't exist before.}
-            \resumeItem{\textbf{Module Conditioner:} Root-caused and fixed UI, logic, firmware-update, and isoSPI/BMB data issues in a module charge/discharge tool; built a BMB thermistor/voltage UI and handed data channels to the supplier.}
-            \resumeItem{\textbf{Truck Support:} Provided ongoing truck support, diagnosing issues on Semi trucks.}
+            \resumeItem{\textbf{Firmware Fix:} Root-caused high-volume false coolant pump faults to a firmware power-rail misconfiguration and fixed it without masking real stalls; released in production vehicle firmware.}
+            \resumeItem{\textbf{HV Diagnostics:} Diagnosed HV sense line faults in the field, wrote the service procedures and diagnostic tree released to techs, and built automated CAN diagnostics that isolate the faulty line and detect fired pyros.}
+            \resumeItem{\textbf{Pack Self-Tests:} Developed off-truck tests for HV pack LV power, comms, pyro, BMBs, shunt, and contactors.}
+            \resumeItem{\textbf{Thermal Service UI:} Designed new thermal service panels (signals, fault codes, interactive 3D components, and P\&ID flow views that highlight faulty parts); published the thermal Theory of Operation.}
+            \resumeItem{\textbf{Module Tool:} Fixed isoSPI comms in a module conditioning tool; built a BMB voltage and thermistor readout.}
         \resumeItemListEnd
 
         \resumeSubheading
