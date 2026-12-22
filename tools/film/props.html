@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { vehicle, miata } from "/tools/film/fleet.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+const canvas=document.getElementById("c"), W=640,H=400;
+const r=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true}); r.toneMapping=THREE.AgXToneMapping; r.shadowMap.enabled=true;
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const sky=new THREE.Scene(); sky.add(new THREE.Mesh(new THREE.SphereGeometry(50,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,vertexShader:"varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:"varying vec3 d;void main(){vec3 n=normalize(d);vec3 c=n.y>0.?mix(vec3(.9,.85,.8),vec3(.2,.38,.75),pow(n.y,.45)):vec3(.6,.66,.75);c+=vec3(30.,22.,14.)*smoothstep(.985,.995,dot(n,normalize(vec3(.8,.35,.5))));gl_FragColor=vec4(c,1.);}"})));
+const env=new THREE.PMREMGenerator(r).fromScene(sky).texture;
+window.sheet=async(names,yaw=0.7)=>{ const cols=3; r.setSize(W*cols,H*Math.ceil(names.length/cols),false); r.setScissorTest(true); const info={};
+ for(const [i,n] of names.entries()){ const g=n.startsWith("fleet:")?(n==="fleet:car"?(await miata()).object:await vehicle(n.slice(6),{length:4})):(await loader.loadAsync("/"+n)).scene; const s=new THREE.Scene(); s.environment=env; s.background=new THREE.Color(.45,.52,.62); const b=new THREE.Box3().setFromObject(g,true),z=b.getSize(new THREE.Vector3()); const k=4/Math.max(z.x,z.y,z.z); g.scale.multiplyScalar(k); b.setFromObject(g,true); const c=b.getCenter(new THREE.Vector3()); g.position.sub(new THREE.Vector3(c.x,b.min.y,c.z)); s.add(g);
+  let tris=0; const mats=new Set(); g.traverse(o=>{ if(o.isMesh){ o.castShadow=o.receiveShadow=true; tris+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3; for(const m of [].concat(o.material)) mats.add(`${m.name}|${m.color?.getHexString()}|r${m.roughness?.toFixed(2)} m${m.metalness?.toFixed(2)}${m.map?` map${m.map.image.width}`:""}${m.normalMap?" n":""}`); } });
+  info[n.split("/").pop()]={tris,size:z.toArray().map(v=>+v.toFixed(2)),mats:[...mats].slice(0,40)};
+  const f=new THREE.Mesh(new THREE.PlaneGeometry(40,40).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0xe8edf4,roughness:.9})); f.receiveShadow=true; s.add(f);
+  const l=new THREE.DirectionalLight(0xffe2bd,5); l.position.set(8,4,5); l.castShadow=true; l.shadow.mapSize.set(2048,2048); Object.assign(l.shadow.camera,{left:-5,right:5,top:5,bottom:-5}); l.shadow.normalBias=.02; s.add(l);
+  const cam=new THREE.PerspectiveCamera(30,W/H,.1,100); const long=z.x>z.z?Math.PI/2:0; cam.position.set(Math.sin(yaw+long)*8,2.0,Math.cos(yaw+long)*8); cam.lookAt(0,1,0);
+  const x=(i%cols)*W,y=(Math.ceil(names.length/cols)-1-Math.floor(i/cols))*H; r.setViewport(x,y,W,H); r.setScissor(x,y,W,H); r.render(s,cam); }
+ return {info,url:canvas.toDataURL("image/jpeg",.92)}; };
+window.ready=true;
+</script>

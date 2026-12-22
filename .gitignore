@@ -38,3 +38,6 @@ backups/
 
 # Local working notes
 HANDOFF.md
+
+# Film render working files (large, rebuilt by tools/film)
+.film-cache/

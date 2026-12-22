@@ -10,6 +10,8 @@ import { renderProjects } from "./projects.js";
 import { createTimeline } from "./ui/timeline.js";
 import { renderRoles } from "./ui/roles.js";
 import { createSnapper } from "./ui/snap.js";
+import { settle, settled, stir, whenQuiet } from "./ui/quiet.js";
+import { createFilm } from "./film/film.js";
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -108,10 +110,9 @@ function renderCurrently() {
 }
 
 /**
- * Integrated laptop graphics (Intel UHD / Iris and the like) can't fill a high-DPI screen
- * with the full scene at 60 fps, so they start at 1x resolution with lighter shadows rather
- * than starting high and waiting for the frame rate to drop. Browsers that hide the GPU
- * name get the normal settings, and the adaptive resolution in the world takes over.
+ * Integrated laptop graphics (Intel UHD / Iris and the like) get the film at no more than
+ * full HD, no live blur behind the big panels, and Summit Run with lighter settings.
+ * Browsers that hide the GPU name get the normal settings.
  */
 function lowPowerGpu() {
   try {
@@ -185,23 +186,7 @@ function initCopyEmail() {
   });
 }
 
-// ---------- Loader ----------
-
-const loader = {
-  value: 0,
-  shown: 0,
-  set(fraction, label) {
-    this.value = Math.max(this.value, fraction);
-    // Labels are announced to screen readers only; the loader itself just shows the percentage.
-    if (label) $("[data-loader]").setAttribute("aria-label", `Loading: ${label}`);
-  },
-  tick() {
-    this.shown += (this.value - this.shown) * 0.3;
-    const percent = Math.round(this.shown * 100);
-    $("[data-loader-count]").textContent = String(percent);
-    $("[data-loader-bar]").style.transform = `scaleX(${this.shown})`;
-  },
-};
+// ---------- Intro ----------
 
 const EXPO_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
 const POWER3_OUT = "cubic-bezier(0.215, 0.61, 0.355, 1)";
@@ -211,8 +196,8 @@ const rise = (el, from, { duration, delay = 0, easing = POWER3_OUT, fade = true 
 
 /**
  * The intro: the name rises letter by letter, then the rest of the hero and the header.
- * It plays while the 3D scene is still being built, so it uses Web Animations, which run on
- * the compositor: the scene's work on the main thread cannot make it stutter.
+ * It uses Web Animations, which run on the compositor, so the page's own start-up work cannot
+ * make it stutter.
  */
 function playIntro() {
   const split = unclip(SplitText.create(".hero__title", { type: "chars", mask: "chars" }));
@@ -223,16 +208,7 @@ function playIntro() {
   [...document.querySelectorAll(".hero [data-reveal], .hero__now:not([hidden])")].forEach((el, i) =>
     rise(el, "translateY(24px)", { duration: 900, delay: 500 + i * 80 }));
   rise($(".header"), "translateY(-20px)", { duration: 800, delay: 500 });
-}
-
-/** The scene is ready: fade it in, drop the progress bar and unlock scrolling. */
-function showWorld() {
-  document.documentElement.classList.add("world-ready");
-  document.body.classList.remove("is-loading");
-  const bar = $("[data-loader]");
-  bar.classList.add("is-done");
-  setTimeout(() => bar.remove(), 500);
-  rise($(".hero__scroll"), "translateY(24px)", { duration: 900 });
+  rise($(".hero__scroll"), "translateY(24px)", { duration: 900, delay: 700 });
 }
 
 function sectionReveals() {
@@ -310,145 +286,175 @@ function createCard() {
   };
 }
 
-function createPins(world, scrollToStop) {
-  const layer = $("[data-pins]");
-  const stopPins = world.stationPoints.map((point, i) => {
-    const pin = document.createElement("button");
-    pin.type = "button";
-    pin.className = "pin";
-    pin.tabIndex = -1;
-    pin.innerHTML = `<span class="pin__dot">${i + 1}</span><span class="pin__label"></span>`;
-    pin.querySelector(".pin__label").textContent = climb[i].company;
-    pin.addEventListener("click", () => scrollToStop(i));
-    layer.append(pin);
-    return { pin, point };
-  });
+// ---------- Scroll -> film ----------
 
-  const projectsPin = document.createElement("button");
-  projectsPin.type = "button";
-  projectsPin.className = "pin pin--peak pin--projects";
-  projectsPin.innerHTML = `<span class="pin__flag"></span><span class="pin__label">Projects<small>Next peak →</small></span>`;
-  projectsPin.addEventListener("click", () => document.getElementById("projects").scrollIntoView());
-  layer.append(projectsPin);
-
-  function place(element, point, opacity) {
-    const p = world.project(point);
-    const show = p.visible && opacity > 0.01;
-    element.style.opacity = show ? String(opacity) : "0";
-    element.style.pointerEvents = show && opacity > 0.5 ? "auto" : "none";
-    if (show) element.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
-  }
-
-  return ({ hero, pinActive: active, focus, roles, projects, contact }) => {
-    const inTrip = Math.min(1, hero * 1.4) * (1 - roles) * (1 - projects) * (1 - contact);
-    stopPins.forEach(({ pin, point }, i) => {
-      pin.classList.toggle("is-active", i === active);
-      pin.classList.toggle("is-passed", i < active);
-      // Pins crowd a close-up; keep only the current one when the camera is near the car.
-      const near = focus > 0.6 && i !== active;
-      place(pin, point, inTrip * (near ? 0 : 1));
+/**
+ * Where the page is, and the film frame that belongs there. The film's pieces run: landing to
+ * the first stop, stop to stop, the return flight, then the recap, projects and contact shots.
+ * Layout is measured only when it changes (`measure`), never while scrolling.
+ */
+function createGuide(film, sections, pageY, getRests, getClimb) {
+  const rests = film.rests;
+  const flightPiece = flightChapters ? roadStops : -1;
+  const recap = roadStops + flightChapters; // the piece that leads to the recap
+  let m = null;
+  function measure() {
+    const vh = window.innerHeight;
+    const box = (el) => ({ top: pageY(el), height: el.offsetHeight });
+    const exp = box(sections.experience);
+    const chapter = (exp.height - vh) / CHAPTERS;
+    const end = document.documentElement.scrollHeight - vh;
+    const rolesTop = pageY(sections.roles);
+    const projectsTop = pageY(sections.projects);
+    const contactTop = pageY(sections.contact);
+    // [scroll where a piece of film starts, where it ends], in order.
+    const spans = Array.from({ length: roadStops }, (_, i) => [exp.top + i * chapter, exp.top + (i + DRIVE_SHARE) * chapter]);
+    spans[0][0] = 0;
+    if (flightPiece >= 0) spans.push([exp.top + roadStops * chapter, exp.top + (roadStops + FLIGHT_SHARE) * chapter]);
+    spans.push([rolesTop - vh, rolesTop - vh * 0.08], [projectsTop - vh, projectsTop - vh * 0.08], [contactTop - vh, Math.max(contactTop - vh + 1, Math.min(contactTop, end) - vh * 0.04)]);
+    // The film stands still for as long as the recap or the projects are being read.
+    getRests().forEach((y, i) => {
+      const next = spans[recap + 1 + i];
+      next[0] = Math.min(Math.max(next[0], y), next[1] - vh * 0.3);
     });
-    // Only shown while the Projects section frames its peak, so it never collides with
-    // the landing title or the contact text.
-    place(projectsPin, world.projectsPeak, projects * (1 - contact));
-  };
-}
-
-// ---------- Scroll -> world state ----------
-
-function readScroll(world, sections) {
-  const vh = window.innerHeight;
-  const heroBox = sections.hero.getBoundingClientRect();
-  const expBox = sections.experience.getBoundingClientRect();
-  const projBox = sections.projects.getBoundingClientRect();
-  const rolesBox = sections.roles.getBoundingClientRect();
-  const contactBox = sections.contact.getBoundingClientRect();
-
-  const hero = Math.min(1, Math.max(0, -heroBox.top / (heroBox.height * 0.85)));
-  const expProgress = Math.min(1, Math.max(0, -expBox.top / (expBox.height - vh)));
-
-  // Each role is a chapter: drive to the stop, then hold there while the card reads.
-  // A return flight, when there is one, is one more chapter after the summit.
-  const n = world.stations.length;
-  const units = expProgress * CHAPTERS;
-  const chapter = Math.min(n - 1, Math.floor(units));
-  const drive = Math.min(1, (units - chapter) / DRIVE_SHARE);
-  const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
-  const from = chapter === 0 ? 0 : world.stations[chapter - 1];
-  const to = world.stations[chapter];
-  const flight = world.hasFlight ? ease(Math.min(1, Math.max(0, (units - n) / FLIGHT_SHARE))) : 0;
-
+    // The card and timeline come and go in place, while the stage is pinned, so they never ride up
+    // the screen over the landing or the recap.
+    const [first, last] = getClimb();
+    const hud = [exp.top + (first - exp.top) * 0.2, exp.top + (first - exp.top) * 0.75, last + vh * 0.06, last + Math.min(vh * 0.4, exp.top + exp.height - vh - last - 2)];
+    m = { vh, hud, hero: sections.hero.offsetHeight, spans };
+  }
+  const share = (span, y) => Math.min(1, Math.max(0, (y - span[0]) / (span[1] - span[0])));
   return {
-    hero,
-    trip: units >= n ? 1 : from + (to - from) * ease(drive),
-    flight,
-    atSummit: units >= n - 0.15 && flight === 0,
-    roles: Math.min(1, Math.max(0, (vh - rolesBox.top) / vh)),
-    projects: Math.min(1, Math.max(0, (vh - projBox.top) / vh)),
-    contact: Math.min(1, Math.max(0, (vh - contactBox.top) / vh)),
-    stageVisible: expBox.top < vh * 0.5 && expBox.bottom > vh * 0.5,
+    measure,
+    /** The film frame for a scroll position. */
+    frameAt: (y) => m.spans.reduce((frame, span, i) => frame + share(span, y) * (rests[i + 1] - rests[i]), 0),
+    read(y) {
+      const { hud, hero, spans } = m;
+      return {
+        hero: Math.min(1, Math.max(0, y / (hero * 0.85))),
+        roles: share(spans[recap], y),
+        projects: share(spans[recap + 1], y),
+        contact: share(spans[recap + 2], y),
+        hud: Math.min(share([hud[0], hud[1]], y), 1 - share([hud[2], hud[3]], y)),
+      };
+    },
   };
 }
 
 /**
- * The Summit Run card at the end of the page. The game reuses the loaded 3D world, so it
- * only needs its own small module: fetched once the visitor scrolls near the end, so
- * Play starts at once, and never fetched by visitors who don't get there.
+ * The active stop comes from where the film actually is (it trails the scroll while driving),
+ * so the card and the timeline never get ahead of the car.
  */
-function initGame(world, lenis) {
+function followCar(film) {
+  const { rests, frame } = film;
+  let i = 1;
+  while (i < roadStops + flightChapters && frame > rests[i]) i += 1;
+  const f = Math.min(1, Math.max(0, (frame - rests[i - 1]) / (rests[i] - rests[i - 1])));
+  const near = rests.findIndex((r) => Math.abs(frame - r) < (film.still ? 40 : 7));
+  const active = near >= 1 && near <= roadStops + flightChapters ? near - 1 : -1;
+  return { active, progress: i === 1 ? 0 : i - 2 + f * f * (3 - 2 * f) };
+}
+
+/**
+ * Summit Run is the only part of the page that needs the live 3D world, so the world is built
+ * when someone presses Play and never by visitors who don't. Its files are fetched ahead of
+ * time once the card is near, so Play has little left to wait for.
+ */
+function initGame({ film, lenis, lowPower }) {
   const card = $("[data-arcade]");
   const play = $("[data-play]");
   const cameo = (id) => climb.find((job) => job.id === id)?.cameo;
   const models = { lfa: cameo("toyota"), model3: cameo("tesla-project-management") };
-  if (!models.lfa || !models.model3 || !world.play) return;
+  if (!models.lfa || !models.model3 || !("WebGL2RenderingContext" in window)) return null;
   card.hidden = false;
   const status = $("[data-arcade-status]");
-  let game = null;
+  const running = { world: null, playing: false };
   let turntable = null;
-  // A failed download is retried on the next tap rather than remembered.
-  const load = () => (game ??= import("./game/race.js").catch((error) => {
-    game = null;
+  let building = null;
+  const buildWorld = () => (building ??= (async () => {
+    const canvas = $("[data-scene]");
+    const { createWorld } = await import("./scene/world.js");
+    const world = await createWorld({
+      canvas,
+      stopCount: roadStops,
+      returnTo,
+      // What stands beside the road at each stop: a model, or a basecamp with the logo.
+      cameos: climb.slice(0, roadStops).map((job) => ({ model: job.cameo, logo: job.logo })),
+      returnCameo: returnTo >= 0 ? climb[climb.length - 1].cameo ?? null : null,
+      frameCover,
+      quality: isSmall
+        ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900, minPixelRatio: 0.6 }
+        : lowPower
+          ? { segments: 260, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1), snow: 1100, hardShadows: true, minPixelRatio: 0.5 }
+          : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 1600 },
+      onProgress: (fraction) => (status.textContent = `Setting up the mountain… ${Math.round(fraction * 100)}%`),
+    });
+    Object.assign(world.state, { hero: 1, trip: 1, flight: flightChapters, focus: 1, projects: 1, contact: 1 });
+    running.world = world;
+    if (new URLSearchParams(location.search).has("debug")) window.__world = world;
+    return world;
+  })().catch((error) => {
+    building = null; // a failed download is retried on the next tap rather than remembered
     throw error;
   }));
-  // The spinning Miata preview: its own small renderer, drawing only while on screen.
-  // Computers build it now, while scrolling is still locked (a WebGL context created mid-scroll
-  // stalls a frame); phones only near the card, to spare their little graphics memory.
-  const buildPreview = () => import("./ui/turntable.js").then(({ createTurntable }) => {
-    turntable = createTurntable($("[data-arcade-preview]"), world.play.car.object, {
+  /** Phones give a page little graphics memory: hand the world's back when the game closes. */
+  const dropWorld = () => {
+    const canvas = $("[data-scene]");
+    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+    canvas.replaceWith(Object.assign(canvas.cloneNode(), { width: 1, height: 1 }));
+    running.world = null;
+    building = null;
+  };
+  // The spinning Miata: its own small renderer, drawing only while on screen. Built in a still
+  // moment, because setting up a 3D view in the middle of a scroll holds up a frame.
+  const buildPreview = async () => {
+    const [{ createTurntable }, { createCar }] = await Promise.all([import("./ui/turntable.js"), import("./scene/car.js")]);
+    const car = await createCar();
+    turntable = createTurntable($("[data-arcade-preview]"), car.object, {
       reducedMotion,
       paused: () => document.documentElement.classList.contains("is-playing"),
     });
-  }).catch((error) => console.warn("Summit Run preview unavailable.", error));
-  const phone = coarsePointer;
-  if (!phone) buildPreview();
+  };
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
-    load().catch(() => {});
-    if (phone) buildPreview();
     observer.disconnect();
-  }, { rootMargin: "100% 0px" });
+    whenQuiet(buildPreview);
+    for (const file of ["./game/race.js", "./scene/world.js"]) whenQuiet(() => import(file));
+    whenQuiet(() => Promise.all(["assets/terrain/terrain.png", models.lfa.model, models.model3.model].filter(Boolean).map((url) => fetch(url, { priority: "low" }).then((r) => r.blob()))));
+  }, { rootMargin: "150% 0px" }); // from the Projects panel on, so the car is there before the visitor is
   observer.observe(card);
   $("[data-arcade-preview]").addEventListener("click", () => play.click());
   play.addEventListener("click", async () => {
     play.disabled = true;
-    status.textContent = "";
+    status.textContent = "Setting up the mountain…";
     try {
-      const { startGame } = await load();
+      const [{ startGame }, world] = await Promise.all([import("./game/race.js"), buildWorld()]);
+      status.textContent = "";
       play.disabled = false; // so focus can return to it when the game closes
+      running.playing = true;
+      film.sleep();
+      document.documentElement.classList.add("has-world");
+      world.resize();
       await startGame({ world, lenis, stops: climb.slice(0, roadStops), models, returnFocus: play });
-      turntable?.wake();
     } catch (error) {
       play.disabled = false;
       status.textContent = "The race couldn't start. Check your connection and try again.";
       console.error("Summit Run failed to start.", error);
     }
+    if (!running.playing) return;
+    running.playing = false;
+    document.documentElement.classList.remove("has-world");
+    film.wake();
+    if (coarsePointer) dropWorld();
+    turntable?.wake();
   });
+  return running;
 }
 
 /**
  * Shares of the screen the page covers over a stop shot: the header above, the job
  * card beside (wide layouts) or below (stacked layouts), and the timeline bar below.
- * The 3D view frames each stop's car and cameo in what's left.
+ * The film is framed so each stop's car and its companion sit in what's left.
  */
 function frameCover() {
   const w = window.innerWidth;
@@ -468,47 +474,32 @@ function frameCover() {
 }
 
 /**
- * Camera closeness and the active stop come from where the car actually is
- * (it trails the scroll while driving), so cards and shots never get ahead of it.
- */
-function followCar(world, shown) {
-  const stations = world.stations;
-  const flown = world.shownFlight();
-  if (flown > 0) {
-    // In the air: no card; once landed, the earlier stop shows the latest role.
-    const landed = flown >= 0.999;
-    return { focus: 1, active: landed ? climb.length - 1 : -1, pinActive: landed ? returnTo : -1, progress: stations.length - 1 + flown };
-  }
-  let k = stations.findIndex((t) => shown <= t + 1e-4);
-  if (k === -1) k = stations.length - 1;
-  const from = k === 0 ? 0 : stations[k - 1];
-  const f = Math.min(1, Math.max(0, (shown - from) / (stations[k] - from || 1)));
-  const arrived = Math.abs(shown - stations[k]) < 0.0012;
-  return { focus: 1 - 0.92 * Math.sin(Math.PI * f), active: arrived ? k : -1, pinActive: arrived ? k : -1, progress: Math.max(0, k - 1 + f) };
-}
-/**
  * Fetches and decodes the project cards' photos while the visitor is still on the mountain,
- * a few at a time in idle moments, so the panel's first paint has nothing left to decode.
+ * a few at a time in still moments, so the panel's first paint has nothing left to decode.
  */
 function warmProjectImages() {
   const queue = [...document.querySelectorAll('#projects img[loading="lazy"]')];
-  const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 200));
   const next = () => {
     const batch = queue.splice(0, 3);
     if (!batch.length) return;
     Promise.all(batch.map((img) => {
       img.loading = "eager";
       return img.decode().catch(() => {});
-    })).then(() => idle(next, { timeout: 2000 }));
+    })).then(() => whenQuiet(next));
   };
-  setTimeout(() => idle(next, { timeout: 2000 }), 1500); // after the intro animation
+  settled.then(() => whenQuiet(next));
 }
 
 // ---------- Boot ----------
 
 async function boot() {
-  // Ask for the heading fonts now, so they download alongside the 3D scene instead of after it.
-  const headingFonts = Promise.all([document.fonts.load('800 1em "Inter Tight"'), document.fonts.load('600 1em "Inter Tight"')]).then(() => document.fonts.ready);
+  // Ask for the heading fonts now, so they download alongside the film instead of after it.
+  const fontSheet = $("[data-fonts]");
+  const headingFonts = new Promise((resolve) => {
+    if (!fontSheet || fontSheet.media === "all") return resolve();
+    fontSheet.addEventListener("load", resolve);
+    fontSheet.addEventListener("error", resolve);
+  }).then(() => Promise.all([document.fonts.load('800 1em "Inter Tight"'), document.fonts.load('600 1em "Inter Tight"')])).then(() => document.fonts.ready);
   // The intro always starts at the top, with the wide shot of the mountain.
   if (!location.hash) {
     history.scrollRestoration = "manual";
@@ -520,73 +511,51 @@ async function boot() {
   renderProjects($("#projects"));
   initCopyEmail();
 
-  const lenis = reducedMotion ? null : new Lenis({ lerp: 0.12, wheelMultiplier: 1, touchMultiplier: 1 });
+  let snapper = null;
+  const lenis = reducedMotion ? null : new Lenis({ lerp: 0.12, wheelMultiplier: 1, touchMultiplier: 1, virtualScroll: (input) => snapper?.onWheel(input) ?? true });
   if (lenis) {
     lenis.on("scroll", ScrollTrigger.update);
     gsap.ticker.add((time) => lenis.raf(time * 1000));
     gsap.ticker.lagSmoothing(0);
-    lenis.stop();
   }
 
-  // Header links glide to their section once the scene is up; until then they do nothing
-  // (a native jump would land in a page that can't scroll yet).
-  const holdLinks = (event) => {
-    if (document.body.classList.contains("is-loading") && event.target.closest?.('a[href^="#"]')) event.preventDefault();
-  };
-  document.addEventListener("click", holdLinks, true);
   // Split headings only once the web fonts are in, so letters are measured in the real font
   // (capped so a slow font never holds the intro). fonts.ready alone can resolve before the
   // heading weights have even been requested.
   Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]).then(playIntro);
 
-  const canvas = $("[data-scene]");
-  const loaderTicker = () => loader.tick();
-  gsap.ticker.add(loaderTicker);
-
-  let world = null;
-  // Integrated graphics: lighter scene settings, and no live blur behind the big panels (CSS).
+  // Integrated graphics: no live blur behind the big panels (CSS), and lighter settings.
   const lowPower = !isSmall && lowPowerGpu();
   document.documentElement.classList.toggle("low-power", lowPower);
-  try {
-    if (!canvas.getContext("webgl2")) throw new Error("WebGL2 unavailable");
-    const { createWorld } = await import("./scene/world.js");
-    world = await createWorld({
-      canvas,
-      stopCount: roadStops,
-      returnTo,
-      // What stands beside the road at each stop: a model, or a basecamp with the logo.
-      cameos: climb.slice(0, roadStops).map((job) => ({ model: job.cameo, logo: job.logo })),
-      returnCameo: returnTo >= 0 ? climb[climb.length - 1].cameo ?? null : null,
-      frameCover,
-      quality: isSmall
-        ? { segments: 200, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 900, minPixelRatio: 0.6 }
-        : lowPower
-          ? { segments: 260, shadowSize: 2048, pixelRatio: Math.min(window.devicePixelRatio, 1), snow: 1100, hardShadows: true, minPixelRatio: 0.5 }
-          : { segments: 320, shadowSize: 4096, pixelRatio: Math.min(window.devicePixelRatio, 1.5), snow: 1600 },
-      onProgress: (fraction, label) => loader.set(fraction * 0.95, label),
-    });
-  } catch (error) {
-    console.error(error);
-    document.documentElement.classList.add("no-webgl");
-  }
-
-  loader.set(1, "Ready");
-  gsap.ticker.remove(loaderTicker);
-  loader.shown = 1;
-  loader.tick();
+  const link = navigator.connection ?? {};
+  const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+  const version = new URL(import.meta.url).searchParams.get("v") ?? "0"; // same release as this module
+  const index = await (await fetch(`assets/film/index.json?v=${version}`)).json();
+  const film = createFilm({
+    canvas: $("[data-film]"),
+    stills: $("[data-film-still]"),
+    index,
+    base: "assets/film/",
+    version,
+    cover: frameCover,
+    still: reducedMotion || Boolean(link.saveData),
+    light: weak || /2g/.test(link.effectiveType ?? ""),
+    fullHd: lowPower,
+    snow: !reducedMotion,
+  });
   // Section headings split in the real font too.
-  await Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
-  // Before the scene shows, so its preview's WebGL setup happens while scrolling is still locked.
-  if (world) initGame(world, lenis);
-  showWorld();
-  document.removeEventListener("click", holdLinks, true);
-  sectionReveals();
+  Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]).then(sectionReveals);
   warmProjectImages();
-  lenis?.start();
-
-  if (!world) return;
-  document.documentElement.classList.add("has-world");
-  if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { __world: world, __lenis: lenis });
+  // The rest of the site loads after the film's first two pieces, so nothing competes with the first scroll.
+  const began = performance.now();
+  const watch = setInterval(() => {
+    const [first, second] = film.stats.loaded ?? ["ready", "ready"];
+    if ((first !== "ready" || second !== "ready") && performance.now() - began < 20000) return;
+    clearInterval(watch);
+    settle();
+  }, 250);
+  const game = initGame({ film, lenis, lowPower });
+  if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { __film: film, __lenis: lenis, __game: game });
 
   const sections = {
     hero: $(".hero"),
@@ -633,27 +602,39 @@ async function boot() {
     centred($(".projects__panel")),
     document.documentElement.scrollHeight - window.innerHeight,
   ];
+  /** The recap and the projects, when taller than the room under the header, scroll freely from top to bottom. */
+  const freeRanges = () => {
+    const tall = (top, height) => {
+      const from = top - headerClearance();
+      const to = top + height + 16 - window.innerHeight;
+      return to > from ? [from, to] : null;
+    };
+    const head = $(".roles__head");
+    const roles = $("[data-roles]");
+    const panel = $(".projects__panel");
+    return [tall(pageY(head), pageY(roles) + roles.offsetHeight - pageY(head)), tall(pageY(panel), panel.offsetHeight)];
+  };
   // Touch devices scroll natively; Lenis only smooths wheel and trackpad input.
-  const snapper = createSnapper({
+  snapper = createSnapper({
     lenis: coarsePointer ? null : lenis,
-    getPoints,
+    getRests: () => {
+      const tall = freeRanges();
+      return getPoints().map((y, i) => tall[i - climb.length - 1] ?? [y, y]);
+    },
     // Off while a dialog is open or the game is running (__noSnap: ?debug testing).
     isEnabled: () => !document.querySelector("dialog[open]") && !document.documentElement.classList.contains("is-playing") && !window.__noSnap,
-    // A panel taller than the room under the header scrolls freely from its top to its bottom.
-    getFreeRanges: () => {
-      const tall = (top, height) => {
-        const from = top - headerClearance();
-        const to = top + height + 16 - window.innerHeight;
-        return to > from ? [from, to] : null;
-      };
-      const head = $(".roles__head");
-      const roles = $("[data-roles]");
-      const panel = $(".projects__panel");
-      return [tall(pageY(head), pageY(roles) + roles.offsetHeight - pageY(head)), tall(pageY(panel), panel.offsetHeight)].filter(Boolean);
-    },
   });
   if (new URLSearchParams(location.search).has("debug")) window.__snapPoints = getPoints;
-  const goToChapter = (i) => snapper.snapTo(chapterPoint(i));
+  const guide = createGuide(film, sections, pageY, () => {
+    const [recap, projects] = freeRanges();
+    return [recap?.[1] ?? rolesPoint(), projects?.[1] ?? centred($(".projects__panel"))];
+  }, () => [chapterPoint(0), chapterPoint(climb.length - 1)]);
+  /** Glides the page to `y`; the film fades straight there when it is several stops away. */
+  const goTo = (y) => {
+    film.leapTo(guide.frameAt(y));
+    snapper.snapTo(y);
+  };
+  const goToChapter = (i) => goTo(chapterPoint(i));
   // Header links (and "Say hi") glide to their section instead of jumping.
   const destinations = {
     top: () => 0,
@@ -665,71 +646,120 @@ async function boot() {
   for (const link of document.querySelectorAll("[data-go]")) {
     link.addEventListener("click", (event) => {
       event.preventDefault();
-      snapper.snapTo(destinations[link.dataset.go]());
+      goTo(destinations[link.dataset.go]());
     });
   }
   const timeline = buildTimeline(goToChapter);
-  const placePins = createPins(world, goToChapter);
+  const hud = [$(".stage__head"), $("[data-timeline]")];
+  const fader = (elements) => {
+    let shown = -1;
+    return (share) => {
+      const opacity = Math.round(Math.min(1, Math.max(0, share)) * 50) / 50;
+      if (opacity === shown) return;
+      shown = opacity;
+      for (const el of elements) {
+        el.style.opacity = opacity;
+        el.style.visibility = opacity ? "" : "hidden"; // out of reach of the mouse and the Tab key too
+      }
+    };
+  };
+  const showHud = fader(hud);
+  const showHero = fader([sections.hero]);
   const navLinks = [...document.querySelectorAll("[data-nav]")];
-  // Stop shots frame around the job card and timeline, which are laid out only now.
-  world.resize();
-  headingFonts.catch(() => {}).then(() => world.resize());
-
-
-  window.addEventListener("resize", () => world.resize());
-  window.addEventListener("pointermove", (event) => {
-    world.state.pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
-    world.state.pointer.y = (event.clientY / window.innerHeight) * 2 - 1;
+  // Stops are framed around the job card and timeline, which are laid out only now.
+  const relayout = () => {
+    guide.measure();
+    film.resize();
+    game?.world?.resize();
+  };
+  // Every stop's scroll position depends on the window's size, so a resized or turned screen would
+  // otherwise leave the reader at some other stop. The stop they were at is kept instead.
+  let seenY = 0; // scroll position at the last refresh, so from before the resize
+  let seenLayout = "";
+  const layout = () => `${window.innerWidth} ${sections.experience.offsetHeight}`;
+  let points = [];
+  let ranges = [];
+  const remember = () => {
+    points = getPoints();
+    ranges = freeRanges();
+    seenLayout = layout();
+  };
+  const jumpTo = (y) => {
+    if (lenis && !coarsePointer) {
+      lenis.resize();
+      lenis.scrollTo(y, { immediate: true, force: true });
+    } else window.scrollTo({ top: y, behavior: "instant" });
+    seenY = y;
+  };
+  const keepPlace = () => {
+    // A phone's address bar sliding away resizes the window, mid-swipe, but not the page: leave that alone.
+    const changed = layout() !== seenLayout;
+    const reading = ranges.findIndex((range) => range && seenY >= range[0] && seenY <= range[1]);
+    const share = reading < 0 ? 0 : (seenY - ranges[reading][0]) / (ranges[reading][1] - ranges[reading][0]);
+    const nearest = points.reduce((best, p, i) => (Math.abs(p - seenY) < Math.abs(points[best] - seenY) ? i : best), 0);
+    remember();
+    if (!changed) return;
+    const range = ranges[reading];
+    const y = range ? range[0] + share * (range[1] - range[0]) : points[reading < 0 ? nearest : climb.length + 1 + reading];
+    jumpTo(y);
+  };
+  relayout();
+  remember();
+  // A link straight to a section (…/#projects) lands on that section's stop, not on the bare anchor,
+  // and again once the fonts have settled the layout, unless the visitor has already moved.
+  const landing = { "#roles": destinations.experience, "#projects": destinations.projects, "#contact": destinations.contact }[location.hash];
+  let moved = !landing;
+  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(type, () => (moved = true), { once: true, passive: true });
+  const land = () => moved || jumpTo(landing());
+  land();
+  if (document.readyState !== "complete") window.addEventListener("load", () => requestAnimationFrame(land), { once: true });
+  headingFonts.catch(() => {}).then(() => {
+    relayout();
+    land();
   });
+  window.addEventListener("resize", () => {
+    keepPlace();
+    relayout();
+  });
+  new ResizeObserver(() => {
+    guide.measure();
+    remember();
+  }).observe($("main"));
 
   let last = performance.now();
-  let summitBlend = 0;
-  let halfRate = false;
+  const steady = document.timeline ?? { currentTime: null };
   gsap.ticker.add(() => {
-    const now = performance.now();
-    // A full-screen photo viewer hides the scene: stop drawing it (and re-blurring the
-    // backdrop behind the viewer) until it closes.
-    if (document.querySelector("dialog.spread[open], dialog.lightbox[open]")) {
-      last = now;
+    // The refresh's own time, not the moment this code runs: motion then steps evenly.
+    const now = steady.currentTime ?? performance.now();
+    const elapsed = (now - last) / 1000;
+    last = now;
+    if (game?.playing) {
+      game.world.update(Math.min(0.05, elapsed), { reducedMotion, driveDt: Math.min(0.25, elapsed) });
       return;
     }
-    // On integrated graphics, parked on the projects panel (the camera still, only snow and
-    // clouds drifting behind it), the scene redraws every other frame: the live arm and the
-    // panels in front get the GPU time instead.
-    const parked = lowPower && world.state.projects > 0.98 && world.state.contact < 0.02 && Math.abs(lenis?.velocity ?? 0) < 0.01;
-    halfRate = parked && !halfRate;
-    if (halfRate) return;
-    const elapsed = (now - last) / 1000;
-    const dt = Math.min(0.05, elapsed);
-    last = now;
+    // A full-screen photo viewer hides the film: stop drawing it (and re-blurring the
+    // backdrop behind the viewer) until it closes.
+    if (document.querySelector("dialog.spread[open], dialog.lightbox[open]")) return;
 
-    // ?debug: set window.__freeze = { hero, trip, ... } to hold a scroll state.
-    const s = window.__freeze ? { ...readScroll(world, sections), stageVisible: true, ...window.__freeze } : readScroll(world, sections);
-    const follow = followCar(world, world.shownTrip());
-    s.active = follow.active;
-    s.pinActive = follow.pinActive;
-    s.focus = follow.focus;
-    const summit = s.atSummit && world.shownTrip() > 0.999 && world.shownFlight() === 0 ? 1 : 0;
-    summitBlend += (summit - summitBlend) * Math.min(1, dt * 1.5);
-    Object.assign(world.state, {
-      hero: s.hero,
-      trip: s.trip,
-      flight: s.flight ?? 0,
-      focus: s.focus,
-      summit: summitBlend,
-      overview: (s.roles ?? 0) * (1 - s.projects),
-      projects: s.projects,
-      contact: s.contact,
-    });
-    // The car uses real elapsed time, so a slow frame rate never slows the drive itself.
-    world.update(dt, { reducedMotion, driveDt: Math.min(0.25, elapsed), instant: Boolean(window.__instantDrive), adapt: !parked });
-    timeline.update(follow.progress, s.active);
-    showCard(s.stageVisible ? s.active : -1);
-    placePins(s);
-    document.body.classList.toggle("in-trip", s.stageVisible);
+    // Lenis knows the scroll position to a fraction of a pixel; the browser may round it.
+    const y = lenis && !coarsePointer ? lenis.animatedScroll : window.scrollY;
+    seenY = y;
+    const before = film.frame;
+    film.update(guide.frameAt(y), now);
+    if (Math.abs(film.frame - before) > 0.01) stir();
+    const s = Object.assign(guide.read(y), followCar(film));
+    timeline.update(s.progress, s.active);
+    showHud(s.hud);
+    showHero((0.46 - s.hero) / 0.26); // gone before the name would slide under the header
+    showCard(s.hud > 0.6 ? s.active : -1);
     const current = s.contact > 0.5 ? "#contact" : s.projects > 0.5 ? "#projects" : s.hero > 0.6 ? "#experience" : "";
     navLinks.forEach((link) => link.classList.toggle("is-current", link.getAttribute("href") === current));
   });
 }
 
-boot();
+// The mountain is painted first; the work of starting up comes right after it. (A hidden tab paints nothing: don't wait.)
+const painted = new Promise((resolve) => {
+  requestAnimationFrame(() => setTimeout(resolve));
+  setTimeout(resolve, 300);
+});
+painted.then(boot);

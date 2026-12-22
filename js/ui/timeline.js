@@ -58,6 +58,11 @@ export function createTimeline(host, items, { onSelect } = {}) {
     stops.push(li);
   });
 
+  const fill = document.createElement('li');
+  fill.className = 'timeline__fill';
+  fill.setAttribute('role', 'presentation');
+  fill.setAttribute('aria-hidden', 'true');
+  track.append(fill);
   host.replaceChildren(track);
 
   const onClick = (e) => {
@@ -77,7 +82,7 @@ export function createTimeline(host, items, { onSelect } = {}) {
 
     if (p !== lastP) {
       lastP = p;
-      track.style.setProperty('--tl-progress', (p / max).toFixed(4));
+      fill.style.transform = `scaleX(${(p / max).toFixed(4)})`; // an element of its own: a CSS variable on the track would restyle every stop
 
       const passed = Math.min(count, Math.floor(p + 1e-6) + 1);
       if (passed !== lastPassed) {

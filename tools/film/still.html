@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Film stills</title><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { createStudio } from "./studio.js";
+const canvas = document.getElementById("c");
+let studio, size = "", heights;
+/** The site's landing shot (js/scene/world.js orbitPose at time 0). */
+function landing(aspect) {
+  const summit = new THREE.Vector3(11.5, 3934, 11.5), camera = new THREE.PerspectiveCamera(aspect < 0.8 ? 58 : 40, aspect, 5, 120000), a = 2.45;
+  camera.position.set(summit.x + Math.sin(a) * 6800, summit.y + 250, summit.z + Math.cos(a) * 6800);
+  camera.lookAt(summit.x, summit.y - 650, summit.z);
+  camera.userData.shift = aspect < 0.8 ? 0.15 : 0; // phones: the page frames the scene higher
+  return camera;
+}
+window.still = async (w, h, look, samples) => {
+  heights ??= new Float32Array(await (await fetch("/.film-cache/height.f32")).arrayBuffer());
+  if (size !== `${w}x${h}`) { if (studio) throw new Error("One size per page"); studio = createStudio({ canvas, heights, width: w, height: h }); size = `${w}x${h}`; }
+  const info = studio.render(landing(w / h), look, samples);
+  return { info, url: canvas.toDataURL("image/jpeg", 0.93) };
+};
+window.ready = true;
+</script>

@@ -3,7 +3,7 @@
 /* While playing, the page steps aside: the 3D canvas stays, everything else hides. */
 .is-playing, .is-playing body { overflow: hidden; overscroll-behavior: none; }
 /* !important: GSAP's reveal animations set visibility inline on some of these. */
-.is-playing .header, .is-playing main, .is-playing .pins { visibility: hidden !important; }
+.is-playing .header, .is-playing main { visibility: hidden !important; }
 
 .game {
   position: fixed; inset: 0; z-index: 300;

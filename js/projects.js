@@ -1,4 +1,5 @@
 import gsap from "gsap";
+import { settled, whenQuiet } from "./ui/quiet.js";
 import { projects } from "../data/projects.js";
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -427,7 +428,10 @@ function liveStage(project, spread) {
   photos.addEventListener("click", () => spread.open(project, photos));
   stage.append(poster, canvas, hint, photos);
 
+  let started = false;
   const start = async () => {
+    if (started) return;
+    started = true;
     try {
       const { createRobotArm } = await import("./ui/robot-arm.js");
       const arm = await createRobotArm(canvas, {
@@ -443,12 +447,11 @@ function liveStage(project, spread) {
     }
   };
   if (!("WebGL2RenderingContext" in window)) return stage;
-  // Computers start it at once, alongside the mountain's loading: setting it up when it scrolls
-  // into view would stall the scroll for a few frames. Phones wait until it's near: their
+  // Computers build it early, in still moments once the first screens are in: setting it up as it
+  // scrolls into view would stall the scroll for a few frames. Phones wait until it's near: their
   // browsers have little graphics memory, and three WebGL views at once can freeze scrolling.
   if (!window.matchMedia("(pointer: coarse)").matches) {
-    start();
-    return stage;
+    settled.then(() => whenQuiet(start));
   }
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
@@ -472,6 +475,7 @@ function watchOverflow(cards) {
   };
   new ResizeObserver(check).observe(cards[0].parentElement);
   document.fonts?.ready.then(check);
+  document.fonts?.addEventListener?.("loadingdone", check); // the web fonts can arrive after the first layout
   check();
 }
 
@@ -511,7 +515,7 @@ function createSlider(track, controls) {
   track.addEventListener("scroll", () => {
     if (!pending) pending = requestAnimationFrame(() => ((pending = 0), update()));
   }, { passive: true });
-  window.addEventListener("resize", update);
+  new ResizeObserver(update).observe(track); // also the first count, once the page has been laid out
 
   // Mouse drag (touch and trackpads already scroll it natively).
   let drag = null;
@@ -551,7 +555,6 @@ function createSlider(track, controls) {
     }
   }, true);
 
-  update();
   return { go: (i) => go(i, "auto"), cards };
 }
 

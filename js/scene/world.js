@@ -191,9 +191,11 @@ function createSnow(count) {
  * @param {() => { top?: number, left?: number, bottom?: number }} [options.frameCover]  Shares of the
  *   screen the page covers at a stop (header above, card to the left, bar or card below), read on resize.
  * @param {(fraction: number, label: string) => void} [options.onProgress]
+ * @param {Object} [options.studio]  The offline film renderer (tools/film/studio.js). It supplies its own ground,
+ *   sky and light and draws the frames; this module then only directs the car, stops and camera.
  */
 export async function createWorld({
-  canvas, quality, stopCount, returnTo = -1, cameos = [], returnCameo = null, frameCover = () => ({}), onProgress: report = () => {},
+  canvas, quality, stopCount, returnTo = -1, cameos = [], returnCameo = null, frameCover = () => ({}), onProgress: report = () => {}, studio = null,
 }) {
   // Load-phase timings (ms), exposed under ?debug for profiling.
   const timings = [];
@@ -203,12 +205,12 @@ export async function createWorld({
   };
   // A standard depth buffer: the logarithmic one wrote depth per pixel and disabled the GPU's
   // early depth test, which cost ~2.7x the frame time on integrated graphics for no visible gain.
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = studio?.renderer ?? new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   // Shader error checks call getProgramInfoLog, which blocks on the driver the first time each
   // shader draws: a visible hitch mid-scroll. Only check with ?shaders.
   renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has("shaders");
   renderer.setPixelRatio(quality.pixelRatio);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  if (!studio) renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.62;
   renderer.shadowMap.enabled = true;
   // Soft shadow filtering takes many samples per pixel; integrated graphics get the cheaper kind.
@@ -225,7 +227,7 @@ export async function createWorld({
     THREE.MathUtils.degToRad(SUN.azimuth),
   );
   const sky = createSky(sunDirection);
-  scene.add(sky);
+  if (!studio) scene.add(sky);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const skyScene = new THREE.Scene();
@@ -234,7 +236,7 @@ export async function createWorld({
   scene.environmentIntensity = 0.28;
 
   // Fog fades distant terrain into the horizon colour, so land and sky meet cleanly.
-  scene.fog = new THREE.FogExp2(new THREE.Color(SKY.horizon).convertSRGBToLinear(), 0.000032);
+  if (!studio) scene.fog = new THREE.FogExp2(new THREE.Color(SKY.horizon).convertSRGBToLinear(), 0.000032);
 
   const sun = new THREE.DirectionalLight(new THREE.Color("#fff1dc"), 4.6);
   sun.castShadow = true;
@@ -242,11 +244,10 @@ export async function createWorld({
   Object.assign(sun.shadow.camera, { left: -6400, right: 6400, top: 6400, bottom: -6400, near: 100, far: 40000 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 6;
-  scene.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight(new THREE.Color("#cfe3ff"), new THREE.Color("#f2f5f9"), 0.55));
+  if (!studio) scene.add(sun, sun.target, new THREE.HemisphereLight(new THREE.Color("#cfe3ff"), new THREE.Color("#f2f5f9"), 0.55));
 
   // Start the car download now so it overlaps the terrain and route work.
-  const carPromise = createCar();
+  const carPromise = (studio?.car ?? createCar)();
   onProgress(0.1, "Reading the terrain");
   const map = await loadHeightmap("assets/terrain/terrain.png");
   const sampler = createSampler(map);
@@ -258,12 +259,15 @@ export async function createWorld({
   sun.target.position.copy(summit).setY(1500);
 
   onProgress(0.3, "Raising the mountain");
-  const terrain = createTerrain(sampler, quality.segments);
+  const terrain = studio?.terrain ?? createTerrain(sampler, quality.segments);
   const ground = terrain.surface;
-  scene.add(terrain.mesh, createSnowfield(), createRanges({ centre: summit, sunDirection }));
+  if (!studio) scene.add(terrain.mesh, createSnowfield(), createRanges({ centre: summit, sunDirection }));
 
   onProgress(0.5, "Plotting the route");
-  const route = planRoute(sampler, { surface: ground, step: 3 });
+  // The film drives the live site's exact road, so its distances come from the live mesh.
+  const route = planRoute(sampler, { surface: studio ? createTerrain(sampler, 320).surface : ground, step: 3 });
+  const stations = Array.from({ length: stopCount }, (_, i) => (stopCount === 1 ? 1 : 0.05 + (0.95 * i) / (stopCount - 1)));
+  studio?.carveRoad(route, sampler, stations);
   const linePositions = [];
   for (const p of route.points) linePositions.push(p.x, p.y + ROUTE_LIFT, p.z);
   const segmentCount = route.points.length - 1;
@@ -303,7 +307,6 @@ export async function createWorld({
   glow.renderOrder = 5;
   scene.add(glow);
 
-  const stations = Array.from({ length: stopCount }, (_, i) => (stopCount === 1 ? 1 : 0.05 + (0.95 * i) / (stopCount - 1)));
   const stationPoints = stations.map((t) => route.pointAt(t).clone().add(new THREE.Vector3(0, ROUTE_LIFT, 0)));
   const projectsPeak = findNeighbourPeak(sampler, summitPixel);
   projectsPeak.y = ground.elevation(projectsPeak.x, projectsPeak.z) + 6; // sit on the rendered facets
@@ -315,10 +318,10 @@ export async function createWorld({
   scene.add(car.object);
 
   const snow = createSnow(quality.snow);
-  scene.add(snow.object);
+  if (!studio) scene.add(snow.object);
 
   const clouds = createClouds({ centre: summit });
-  scene.add(clouds.object);
+  if (!studio) scene.add(clouds.object);
 
   // ---------- Return flight (summit -> an earlier stop) ----------
   const thrusters = createThrusters({ max: 220 });
@@ -786,9 +789,32 @@ export async function createWorld({
     return value + Math.sign(gap) * step;
   }
 
+  /** The road driven so far in solid orange, the rest dashed. */
+  function drawRoute() {
+    flightGeometry.instanceCount = flight && !studio ? Math.round(flown * FLIGHT_SAMPLES) : 0;
+    const drawn = Math.max(0, Math.min(segmentCount, Math.round(trip * segmentCount)));
+    routeGeometry.instanceCount = drawn;
+    // The dashed "route ahead" only covers what hasn't been driven yet.
+    if (Math.abs(drawn - ghostFrom) > 6 || (drawn === 0) !== (ghostFrom === 0)) {
+      ghostFrom = drawn;
+      ghostGeometry.dispose();
+      ghostGeometry = new LineGeometry().setPositions(linePositions.slice(Math.min(drawn, segmentCount - 1) * 3));
+      ghost.geometry = ghostGeometry;
+      ghost.computeLineDistances();
+    }
+  }
+
   // `adapt: false` when the caller deliberately skips frames (a slower frame isn't a slow GPU).
   function update(dt, { reducedMotion = false, driveDt = dt, instant = false, adapt = true } = {}) {
     clock += dt;
+
+    // The film sets the car, camera and clock itself, frame by frame.
+    if (studio?.shot) {
+      ({ clock, trip, flown } = studio.shot);
+      drawRoute();
+      updateCameos(dt, false);
+      return;
+    }
 
     // A game in progress drives the car and camera itself; the world keeps the weather going.
     if (game) {
@@ -832,25 +858,15 @@ export async function createWorld({
       car.roll((trip - lastTrip) * route.length);
     }
     lastTrip = trip;
-    flightGeometry.instanceCount = flight ? Math.round(flown * FLIGHT_SAMPLES) : 0;
     // Touchdown: a ring of kicked-up snow and a short rumble, once per landing.
     if (flight && flown >= 0.995 && !touchedDown) {
       touchedDown = true;
-      touchdown(reducedMotion);
+      if (!studio) touchdown(reducedMotion);
     }
     if (flown < 0.9) touchedDown = false;
     thrusters.update(reducedMotion ? 1 : dt);
 
-    const drawn = Math.max(0, Math.min(segmentCount, Math.round(trip * segmentCount)));
-    routeGeometry.instanceCount = drawn;
-    // The dashed "route ahead" only covers what hasn't been driven yet.
-    if (Math.abs(drawn - ghostFrom) > 6 || (drawn === 0) !== (ghostFrom === 0)) {
-      ghostFrom = drawn;
-      ghostGeometry.dispose();
-      ghostGeometry = new LineGeometry().setPositions(linePositions.slice(Math.min(drawn, segmentCount - 1) * 3));
-      ghost.geometry = ghostGeometry;
-      ghost.computeLineDistances();
-    }
+    drawRoute();
 
     // Camera: orbit -> chase -> summit -> projects -> contact
     const closeness = smooth(state.focus);
@@ -924,6 +940,7 @@ export async function createWorld({
     snow.update(dt, camera, reducedMotion ? 0 : 0.85);
     clouds.update(reducedMotion ? 0 : dt, camera);
     updateCameos(dt, reducedMotion);
+    if (studio) return; // the studio draws the frame itself
     if (adapt) adaptResolution(dt);
     renderer.render(scene, camera);
   }
@@ -974,6 +991,7 @@ export async function createWorld({
    * samples the facets under each axle and side and tilts the body to match.
    */
   function groundPoseAt(x, z, dirX, dirZ, halfWheelbase, halfTrack, quat) {
+    if (studio) return studio.seat(x, z, dirX, dirZ, halfWheelbase, halfTrack, quat);
     axisZ.set(dirX, 0, dirZ).normalize();
     axisX.crossVectors(up, axisZ).normalize();
     const g = ground.elevation;
@@ -1079,7 +1097,7 @@ export async function createWorld({
     const moving = Math.abs(f - lastFlown) > 1e-4;
     lastFlown = f;
     puffClock += dt;
-    if (moving && f > 0.002 && f < 0.985 && puffClock > 0.045) {
+    if (!studio && moving && f > 0.002 && f < 0.985 && puffClock > 0.045) {
       puffClock = 0;
       forward.set(0, 0, 1).applyQuaternion(car.object.quaternion);
       sideways.set(1, 0, 0).applyQuaternion(car.object.quaternion);
@@ -1255,7 +1273,10 @@ export async function createWorld({
     // and keep the best camera-and-spot pair. Spots are sized for the whole base.
     const shot = shots[i];
     const trySpot = () => findSpot(i, halfWidth + pad, halfLength + pad, size.y, faceCamera);
-    let spot = trySpot();
+    // The film reuses the exact bearings and spots the live site picks (exported from `placed`).
+    const given = studio?.plan?.[i === returnTo && placed.some((p) => p.station === i) ? "return" : i];
+    if (given) Object.assign(shot, { angle: given.angle, distance: given.distance });
+    let spot = given ? { centre: new THREE.Vector3(...given.centre), axis: new THREE.Vector3(...given.axis), why: { screenRight: true, blocking: 0, hidden: 0 } } : trySpot();
     const poor = (s) => !s || !s.why.screenRight || s.why.blocking > 5 || s.why.hidden > 2;
     if (poor(spot)) {
       const original = { angle: shot.angle, distance: shot.distance, loss: 0 };
@@ -1279,7 +1300,7 @@ export async function createWorld({
     // concrete for the launch pad (wide enough for its tower and tanks).
     const view = new THREE.Vector3(Math.cos(shot.angle), 0, Math.sin(shot.angle));
     const roadClear = (x, z, radius) => roadNear(i).every((q) => Math.hypot(q.x - x, q.z - z) > radius + CAR_BOX.halfWidth + 1);
-    const built = createBase({
+    const built = (studio?.base ?? createBase)({
       ground: ground.elevation,
       centre: spot.centre,
       axis: spot.axis,
@@ -1288,6 +1309,7 @@ export async function createWorld({
       view,
       isClear: roadClear,
       style: upright ? "pad" : "snow",
+      top: given?.top,
     });
     scene.add(built.object);
     keepOuts.push({ centre: spot.centre.clone(), footprint: built.footprint, trees: built.trees });
@@ -1306,7 +1328,7 @@ export async function createWorld({
     const from = stationPoints[i];
     const local = spot.centre.clone().sub(from).setY(base - from.y);
     shots[i].points.push(...boxCorners(local, spot.axis, halfWidth, halfLength, 0, size.y));
-    placed.push({ name, station: i, centre: anchor.position.clone(), why: spot.why });
+    placed.push({ name, station: i, angle: shot.angle, distance: shot.distance, spot: spot.centre.toArray(), top: base, axis: spot.axis.toArray(), centre: anchor.position.clone(), why: spot.why });
     return anchor;
   }
 
@@ -1374,7 +1396,7 @@ export async function createWorld({
     const cameo = cameos[i];
     if (!cameo) continue;
     if (!cameo.model) {
-      const camp = createBasecamp({ logoUrl: cameo.logo });
+      const camp = (studio?.basecamp ?? createBasecamp)({ logoUrl: cameo.logo });
       camp.object.scale.setScalar(BASECAMP_SCALE);
       const anchor = placeCameo(i, camp.size.clone().multiplyScalar(BASECAMP_SCALE), { name: `basecamp ${i}`, faceCamera: true });
       if (anchor) {
@@ -1392,7 +1414,7 @@ export async function createWorld({
   }
 
   const loadedModels = new Map(); // model url -> the cameo's object, for the game to borrow
-  const loadCameo = (cameo) => loadProp({
+  const loadCameo = (cameo) => (studio?.prop ?? loadProp)({
     url: cameo.model,
     length: cameo.length && cameo.length * CAR_SCALE,
     height: cameo.height && cameo.height * CAR_SCALE,
@@ -1404,14 +1426,14 @@ export async function createWorld({
     await Promise.all(pending.map(async ({ anchor, model, late }) => {
       try {
         const [object, after] = await Promise.all([loadCameo(model), late && loadCameo(late)]);
-        await renderer.compileAsync(object, camera, scene);
+        if (!studio) await renderer.compileAsync(object, camera, scene);
         // Upload its textures now (one model per frame), not on the frame it first comes into view.
         await new Promise(requestAnimationFrame);
         uploadTextures(renderer, object);
         anchor.add(object);
         loadedModels.set(model.model, object);
         if (after) {
-          await renderer.compileAsync(after, camera, scene);
+          if (!studio) await renderer.compileAsync(after, camera, scene);
           await new Promise(requestAnimationFrame);
           uploadTextures(renderer, after);
           after.visible = false;
@@ -1465,7 +1487,7 @@ export async function createWorld({
   onProgress(0.9, "Polishing the snow");
   // compileAsync first: with KHR_parallel_shader_compile the driver builds the programs off
   // the main thread, where a first render would compile them synchronously (~1.5 s blocked).
-  await renderer.compileAsync(scene, camera);
+  if (!studio) await renderer.compileAsync(scene, camera);
   update(0);
   onProgress(1, "Ready");
   const cameosReady = loadCameos();
@@ -1487,7 +1509,7 @@ export async function createWorld({
     /** Return-flight progress the car shows (0 on the road, 1 landed). */
     shownFlight: () => flown,
     hasFlight: Boolean(flight),
-    internals: { scene, renderer, camera, sun, timings },
+    internals: { anchors, placed, scene, renderer, camera, sun, timings, route, car, thrusters, vents, routeMaterial, ghostMaterial, flightMaterial, glow, carPos, carDir },
     /** Lowest clearance (m) of the car's flight path above the rendered terrain, sampled finely. */
     flightClearance() {
       if (!flight) return null;

@@ -19,7 +19,7 @@
 
 /* Base line and accent fill, centred on the dots (hit area is 36px, so centre = 18px). */
 .timeline .timeline__track::before,
-.timeline .timeline__track::after {
+.timeline .timeline__fill {
   content: "";
   position: absolute;
   left: 0;
@@ -34,9 +34,9 @@
   background: rgba(11, 26, 42, 0.16);
 }
 
-.timeline .timeline__track::after {
+.timeline .timeline__fill {
   background: var(--accent, #ff5a1f);
-  transform: scaleX(var(--tl-progress, 0));
+  transform: scaleX(0);
   transform-origin: left center;
   will-change: transform;
 }
@@ -173,7 +173,6 @@
   background: inherit;
   border-radius: 2px;
   transform: rotate(45deg);
-  z-index: -1;
 }
 
 .timeline .timeline__tag-label,
@@ -218,26 +217,24 @@
   margin: -4px -4px 0 0;
 }
 
-/* Visible: active, hovered, keyboard focus */
-.timeline .is-active .timeline__tag,
+/* Visible: hovered, keyboard focus (the job card already names the current stop) */
 .timeline .timeline__stop:hover .timeline__tag,
 .timeline .timeline__stop:focus-visible .timeline__tag {
   opacity: 1;
   transform: translate(-50%, 0);
 }
-.timeline .is-start.is-active .timeline__tag,
 .timeline .is-start .timeline__stop:hover .timeline__tag,
 .timeline .is-start .timeline__stop:focus-visible .timeline__tag,
-.timeline .is-end.is-active .timeline__tag,
 .timeline .is-end .timeline__stop:hover .timeline__tag,
 .timeline .is-end .timeline__stop:focus-visible .timeline__tag {
   transform: translate(0, 0);
 }
 
-/* While previewing another stop, tuck the active tag away so they never overlap. */
-.timeline .timeline__track:has(.timeline__stop:hover) .is-active:not(:hover) .timeline__tag,
-.timeline .timeline__track:has(.timeline__stop:focus-visible) .is-active:not(:focus-within) .timeline__tag {
-  opacity: 0;
+/* Phones and tablets: the stop card sits right above and says the same. */
+@media (max-width: 820px) {
+  .timeline .timeline__tag {
+    display: none;
+  }
 }
 
 /* Narrow screens */
@@ -273,4 +270,9 @@
   .timeline .timeline__tag {
     transition: none;
   }
+}
+
+/* Phones in landscape: the job card right above already says it. */
+@media (max-height: 520px) {
+  .timeline .timeline__tag { display: none; }
 }

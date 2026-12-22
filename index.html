@@ -10,17 +10,28 @@
   <meta property="og:description" content="The climb so far, one role at a time.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://cyrusyu.github.io/">
+  <meta property="og:image" content="https://cyrusyu.github.io/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="627">
+  <meta property="og:image:alt" content="Cyrus Yu in large white letters over a snowy mountain above the clouds.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
+  <!-- The first picture, ahead of everything else. -->
+  <link rel="preload" as="image" href="assets/film/tall-poster.webp?v=2026-12-22" media="(max-aspect-ratio: 95/100)" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/film/wide-poster.webp?v=2026-12-22" media="not all and (max-aspect-ratio: 95/100)" fetchpriority="high">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@500;600&display=swap">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.css">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <!-- The fonts don't hold up the first paint: the text stays hidden until the intro, which waits for them. -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@500;600&display=swap" media="print" onload="this.media='all'" data-fonts>
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@500;600&display=swap"></noscript>
   <!-- Release version (?v=): bump it on every deploy, here and in the import map below, so a
        browser never mixes this release's files with older cached ones. -->
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-06b">
-  <link rel="stylesheet" href="css/timeline.css?v=2026-12-06b">
-  <link rel="stylesheet" href="css/roles.css?v=2026-12-06b">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-22">
+  <link rel="stylesheet" href="css/timeline.css?v=2026-12-22">
+  <link rel="stylesheet" href="css/roles.css?v=2026-12-22">
   <!-- The import map must come before any module loads, including modulepreloads. -->
   <script type="importmap">
     {
@@ -31,68 +42,85 @@
         "gsap/ScrollTrigger": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/ScrollTrigger.js",
         "gsap/SplitText": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/SplitText.js",
         "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.mjs",
-        "./data/jobs.js": "./data/jobs.js?v=2026-12-06b",
-        "./data/projects.js": "./data/projects.js?v=2026-12-06b",
-        "./js/dates.js": "./js/dates.js?v=2026-12-06b",
-        "./js/projects.js": "./js/projects.js?v=2026-12-06b",
-        "./js/analytics.js": "./js/analytics.js?v=2026-12-06b",
-        "./js/contact.js": "./js/contact.js?v=2026-12-06b",
-        "./js/ui/roles.js": "./js/ui/roles.js?v=2026-12-06b",
-        "./js/ui/snap.js": "./js/ui/snap.js?v=2026-12-06b",
-        "./js/ui/timeline.js": "./js/ui/timeline.js?v=2026-12-06b",
-        "./js/ui/turntable.js": "./js/ui/turntable.js?v=2026-12-06b",
-        "./js/ui/robot-arm.js": "./js/ui/robot-arm.js?v=2026-12-06b",
-        "./js/ui/robot-arm-props.js": "./js/ui/robot-arm-props.js?v=2026-12-06b",
-        "./js/game/race.js": "./js/game/race.js?v=2026-12-06b",
-        "./js/game/leaderboard.js": "./js/game/leaderboard.js?v=2026-12-06b",
-        "./js/scene/world.js": "./js/scene/world.js?v=2026-12-06b",
-        "./js/scene/terrain.js": "./js/scene/terrain.js?v=2026-12-06b",
-        "./js/scene/route.js": "./js/scene/route.js?v=2026-12-06b",
-        "./js/scene/car.js": "./js/scene/car.js?v=2026-12-06b",
-        "./js/scene/miata-standin.js": "./js/scene/miata-standin.js?v=2026-12-06b",
-        "./js/scene/clouds.js": "./js/scene/clouds.js?v=2026-12-06b",
-        "./js/scene/ranges.js": "./js/scene/ranges.js?v=2026-12-06b",
-        "./js/scene/thrusters.js": "./js/scene/thrusters.js?v=2026-12-06b",
-        "./js/scene/props.js": "./js/scene/props.js?v=2026-12-06b",
-        "./js/scene/merge.js": "./js/scene/merge.js?v=2026-12-06b",
-        "./js/scene/base.js": "./js/scene/base.js?v=2026-12-06b",
-        "./js/scene/basecamp.js": "./js/scene/basecamp.js?v=2026-12-06b"
+        "./data/jobs.js": "./data/jobs.js?v=2026-12-22",
+        "./data/projects.js": "./data/projects.js?v=2026-12-22",
+        "./js/dates.js": "./js/dates.js?v=2026-12-22",
+        "./js/projects.js": "./js/projects.js?v=2026-12-22",
+        "./js/analytics.js": "./js/analytics.js?v=2026-12-22",
+        "./js/contact.js": "./js/contact.js?v=2026-12-22",
+        "./js/ui/roles.js": "./js/ui/roles.js?v=2026-12-22",
+        "./js/ui/snap.js": "./js/ui/snap.js?v=2026-12-22",
+        "./js/ui/quiet.js": "./js/ui/quiet.js?v=2026-12-22",
+        "./js/film/film.js": "./js/film/film.js?v=2026-12-22",
+        "./js/film/reel.js": "./js/film/reel.js?v=2026-12-22",
+        "./js/film/stage.js": "./js/film/stage.js?v=2026-12-22",
+        "./js/film/unpack.js": "./js/film/unpack.js?v=2026-12-22",
+        "./js/ui/timeline.js": "./js/ui/timeline.js?v=2026-12-22",
+        "./js/ui/turntable.js": "./js/ui/turntable.js?v=2026-12-22",
+        "./js/ui/robot-arm.js": "./js/ui/robot-arm.js?v=2026-12-22",
+        "./js/ui/robot-arm-props.js": "./js/ui/robot-arm-props.js?v=2026-12-22",
+        "./js/game/race.js": "./js/game/race.js?v=2026-12-22",
+        "./js/game/leaderboard.js": "./js/game/leaderboard.js?v=2026-12-22",
+        "./js/scene/world.js": "./js/scene/world.js?v=2026-12-22",
+        "./js/scene/terrain.js": "./js/scene/terrain.js?v=2026-12-22",
+        "./js/scene/route.js": "./js/scene/route.js?v=2026-12-22",
+        "./js/scene/car.js": "./js/scene/car.js?v=2026-12-22",
+        "./js/scene/miata-standin.js": "./js/scene/miata-standin.js?v=2026-12-22",
+        "./js/scene/clouds.js": "./js/scene/clouds.js?v=2026-12-22",
+        "./js/scene/ranges.js": "./js/scene/ranges.js?v=2026-12-22",
+        "./js/scene/thrusters.js": "./js/scene/thrusters.js?v=2026-12-22",
+        "./js/scene/props.js": "./js/scene/props.js?v=2026-12-22",
+        "./js/scene/merge.js": "./js/scene/merge.js?v=2026-12-22",
+        "./js/scene/base.js": "./js/scene/base.js?v=2026-12-22",
+        "./js/scene/basecamp.js": "./js/scene/basecamp.js?v=2026-12-22"
       }
     }
   </script>
-  <!-- Fetch the 3D code, model and terrain in parallel with the page, not after it. -->
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/Line2.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineGeometry.js" crossorigin>
-  <link rel="modulepreload" href="js/scene/world.js?v=2026-12-06b">
-  <link rel="modulepreload" href="js/scene/terrain.js?v=2026-12-06b">
-  <link rel="modulepreload" href="js/scene/route.js?v=2026-12-06b">
-  <link rel="modulepreload" href="js/scene/car.js?v=2026-12-06b">
-  <link rel="preload" href="assets/models/miata.glb?v=2026-12-06b" as="fetch" crossorigin>
-  <link rel="preload" href="assets/terrain/terrain.png" as="fetch" crossorigin>
+  <noscript><style>.intro-pending .hero__inner, .intro-pending .header, .intro-pending .hero__scroll { visibility: visible !important; }</style></noscript>
+  <!-- The film's index and code, in parallel with the page. (The 3D world loads only for Summit Run.) -->
+  <link rel="preload" href="assets/film/index.json?v=2026-12-22" as="fetch" crossorigin>
+  <link rel="modulepreload" href="js/film/film.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/film/reel.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/film/stage.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/film/unpack.js?v=2026-12-22">
+  <!-- Everything js/app.js imports, asked for at once instead of one import after another. -->
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/index.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/gsap-core.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/CSSPlugin.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/ScrollTrigger.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/Observer.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/SplitText.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.mjs">
+  <link rel="modulepreload" href="data/jobs.js?v=2026-12-22">
+  <link rel="modulepreload" href="data/projects.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/dates.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/analytics.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/contact.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/projects.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/ui/timeline.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/ui/roles.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/ui/snap.js?v=2026-12-22">
+  <link rel="modulepreload" href="js/ui/quiet.js?v=2026-12-22">
 
-
-  <!-- If the app can't load (a dropped connection), drop the loader so the page itself still reads. -->
-  <script type="module" src="js/app.js?v=2026-12-06b" onerror="document.body.classList.remove('is-loading','intro-pending');document.querySelector('[data-loader]')?.remove()"></script>
+  <!-- If the app can't load (a dropped connection), show the page itself so it still reads. -->
+  <script type="module" src="js/app.js?v=2026-12-22" onerror="document.body.classList.remove('intro-pending')"></script>
 </head>
-<body class="is-loading intro-pending">
+<body class="intro-pending">
   <a class="skip-link" href="#experience">Skip to experience</a>
 
-  <canvas class="scene" data-scene aria-hidden="true"></canvas>
-  <div class="vignette" aria-hidden="true"></div>
-  <div class="grain" aria-hidden="true"></div>
+  <!-- The film's colour grade, for its still pictures (js/film/stage.js has the same numbers). -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="grade" color-interpolation-filters="sRGB"><feColorMatrix values="1.1907 -0.1101 -0.0116 0 -0.06  -0.0319 1.1439 -0.0116 0 -0.06  -0.0319 -0.1101 1.2988 0 -0.06  0 0 0 1 0"/></filter></svg>
 
-  <!-- Preloader -->
-  <div class="loader" data-loader role="status" aria-live="polite">
-    <p class="loader__text">
-      <span>Loading</span>
-      <span class="loader__sep" aria-hidden="true">·</span>
-      <span class="loader__count"><span data-loader-count>0</span>%</span>
-    </p>
-    <div class="loader__bar" aria-hidden="true"><span data-loader-bar></span></div>
+  <!-- The climb: a still picture at once, then the film over it. -->
+  <div class="film-still" data-film-still aria-hidden="true">
+    <picture>
+      <source media="(max-aspect-ratio: 95/100)" srcset="assets/film/tall-poster.webp?v=2026-12-22">
+      <img src="assets/film/wide-poster.webp?v=2026-12-22" alt="" fetchpriority="high" decoding="async">
+    </picture>
   </div>
+  <canvas class="film" data-film aria-hidden="true"></canvas>
+  <!-- The live 3D world, for Summit Run only. -->
+  <canvas class="scene" data-scene aria-hidden="true"></canvas>
 
   <header class="header">
     <a class="header__brand" href="#top" aria-label="Back to top" data-go="top">
@@ -104,9 +132,6 @@
     </nav>
     <a class="header__cta" href="#contact" data-go="contact">Say hi</a>
   </header>
-
-  <!-- Map pins projected from 3D -->
-  <div class="pins" data-pins aria-hidden="true"></div>
 
   <main>
     <section class="hero" id="top">
@@ -131,7 +156,6 @@
     <section class="experience" id="experience" aria-labelledby="experience-title" data-experience>
       <div class="stage">
         <div class="stage__head">
-          <p class="kicker">Route 01</p>
           <h2 id="experience-title" class="stage__title">Experience</h2>
         </div>
 
@@ -160,7 +184,6 @@
 
     <section class="roles" id="roles" aria-labelledby="roles-title">
       <div class="roles__head">
-        <p class="kicker">Route 01 · In a nutshell</p>
         <h2 id="roles-title" class="section-title roles__heading" data-split>Every stop</h2>
       </div>
       <div class="glass roles__panel" data-roles></div>
@@ -170,7 +193,6 @@
       <div class="projects__panel glass">
         <div class="projects__head">
           <div>
-            <p class="kicker">Route 02 · The next peak over</p>
             <h2 id="projects-title" class="section-title" data-split>Projects</h2>
           </div>
           <div class="projects__controls" data-project-controls hidden>
@@ -254,6 +276,19 @@
       (https://sketchfab.com/3d-models/electron-rocket-lab-0376dfab27574a909cb8714841379894)
     Licenses: https://creativecommons.org/licenses/by/4.0/ and https://creativecommons.org/licenses/by-nc-sa/4.0/
     Terrain derived from AWS Terrain Tiles (https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+    The film was drawn with these, changed as noted in README.md:
+    "1989 Mazda MX-5 (NA)" by Res1n, CC BY 4.0
+      (https://sketchfab.com/3d-models/1989-mazda-mx-5-na-bd6429f3d02a426f9a714a66c33bb353)
+    "Urban Street Food Truck" by ARTEL_3D, CC BY 4.0
+      (https://sketchfab.com/3d-models/urban-street-food-truck-fc79f10c9699476eaa58053191331af9)
+    "Tesla 2018 Model 3" by Ameer Studio, CC BY 4.0
+      (https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f)
+    "Excavator" by Anton Krupnov, CC BY 4.0
+      (https://sketchfab.com/3d-models/excavator-3c4d505819294b4982a67218fa8baaa2)
+    "FIAT DUCATO VAN 2023" by DR1KING100K, CC BY 4.0
+      (https://sketchfab.com/3d-models/fiat-ducato-van-2023-719410abfa414f399600a07ec2a3b2f4)
+    "Tesla Semi Long Range Prototype (2023)" by geyges, Sketchfab Standard License
+      (https://sketchfab.com/3d-models/tesla-semi-long-range-prototype-2023-4accb782b9524494a82e96148c5ce79b)
   -->
 </body>
 </html>

@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><canvas id="c"></canvas><script type="module">
+window.sheet = async (files, cols, w) => { const im = await Promise.all(files.map((f) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(f)); i.src = "/" + f; }))); const c = document.getElementById("c"), h = Math.round(w * im[0].height / im[0].width); c.width = cols * w; c.height = Math.ceil(im.length / cols) * h; const g = c.getContext("2d"); im.forEach((i, k) => g.drawImage(i, (k % cols) * w, Math.floor(k / cols) * h, w, h)); return c.toDataURL("image/jpeg", 0.9); };
+window.ready = true;
+</script>

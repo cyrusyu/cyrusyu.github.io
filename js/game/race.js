@@ -582,7 +582,7 @@ export async function startGame({ world, lenis, stops, models, returnFocus }) {
     panel.hidden = false;
     hud.classList.remove("is-on");
     controls.classList.remove("is-on");
-    panel.append(el("p", "kicker", "Arcade · Route 01"), el("h2", "game__title", "Summit Run"));
+    panel.append(el("p", "kicker", "Bonus round"), el("h2", "game__title", "Summit Run"));
     panel.append(el("p", "game__lede", "Race the Miata from the trailhead to the summit, past every stop on the trail. Brake for the hairpins, dodge the boulders, grab orange orbs to charge the thrusters."));
     const record = best();
     if (record) panel.append(el("p", "game__record", `Your best: ${formatTime(record)}`));

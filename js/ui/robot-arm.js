@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
+import { stillness } from "./quiet.js";
 import { createBenchy, createCoinRoll, createEgg } from "./robot-arm-props.js";
 
 /**
@@ -76,6 +77,7 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
   camera.lookAt(-0.03, 0, 0);
 
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+  await stillness(); // the build is long, so it is done in pieces, and only while nothing is moving
   const parts = Object.fromEntries(gltf.scene.children.map((node) => [node.name, node]));
   const root = new THREE.Group();
   scene.add(root);
@@ -177,18 +179,20 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
   // ---------- Grip: close the fingers until they touch ----------
   // The claw is one worm-driven mechanism, so all three fingers turn together; it stops at
   // the first angle where any finger's surface meets the object's.
-  const fingerPoints = FINGER_PINS.map((pin, i) => {
+  const fingerPoints = [];
+  for (const [i, pin] of FINGER_PINS.entries()) {
+    await stillness();
     // Only the inner face of each finger can touch what it holds: per 2 mm of height, keep
     // the points within 5 mm of the innermost one.
     const all = surfacePoints(parts[`finger${i}`], 0.3).map((v) => ({ v, r: Math.hypot(v.x - CLAW.x, v.z - CLAW.z), band: Math.round(v.y / 0.002) }));
     const inner = new Map();
     for (const p of all) inner.set(p.band, Math.min(inner.get(p.band) ?? Infinity, p.r));
-    return {
+    fingerPoints.push({
       pin,
       axis: fingers[i].userData.axis,
       points: all.filter((p) => p.r < inner.get(p.band) + 0.005).map((p) => p.v.sub(pin)),
-    };
-  });
+    });
+  }
   const spin = new THREE.Quaternion();
   const probe = new THREE.Vector3();
   // Which way each finger closes from, round the claw's centre line.
@@ -310,6 +314,7 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
   // The objects start on the platforms on the +z side; the -z side is where they get sorted to.
   const homes = { egg: "low", benchy: "mid", coins: "tall" };
   for (const make of [createEgg, createBenchy, createCoinRoll]) {
+    await stillness();
     const item = add({ kind: "item", ...make() });
     item.home = homes[item.name];
     const platform = platforms.find((p) => p.type === item.home && worldBase(p).z > 0);
@@ -317,7 +322,10 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
     item.group.position.set(0, platform.height - item.seat, 0);
     item.group.rotation.y = item.name === "benchy" ? 0.5 : 0;
   }
-  for (const obj of objects) obj.extent = outlineOf(obj);
+  for (const obj of objects) {
+    await stillness();
+    obj.extent = outlineOf(obj);
+  }
 
   // ---------- Inverse kinematics ----------
   // The tool point is the centre between the finger tips. The claw always hangs straight
@@ -746,6 +754,7 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
   resize();
   update(0);
   // Build the shaders off the main thread before the first draw, so it never stalls a scroll.
+  await stillness();
   await renderer.compileAsync(scene, camera);
   renderer.render(scene, camera);
   hint();
