@@ -32,7 +32,8 @@ Then open http://localhost:8000. Add `?debug` to expose `window.__film` and `win
 
 ## The film
 
-`js/film/` plays it: `film.js` moves the playhead with the scroll, `reel.js` streams and decodes it around the
+`js/film/` plays it: `film.js` is the page's side, `player.js` moves the playhead with the scroll (on phones on a
+thread of its own, `worker.js`, so the film and the scrolling never wait for each other), `reel.js` streams and decodes it around the
 playhead, and `stage.js` draws an in-between picture for every screen refresh from the scene's own motion, so it
 is smooth at 60, 120 or 144 Hz. `tools/film/` drew it, offline, from the same world as the game (needs Edge or
 Chrome's graphics and the source models in `.film-cache/`; a few hours):

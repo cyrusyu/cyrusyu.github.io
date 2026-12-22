@@ -96,9 +96,21 @@ export function createSnapper({ lenis, getRests, isEnabled = () => true }) {
     const on = dir > 0 ? y - before > enough : dir < 0 ? after - y <= enough : y - before > after - y;
     start(on ? after : before);
   }
+  /**
+   * On a busy phone the scroll events can come late, and look like the end of a swipe that is still running:
+   * snapping then would cut it off with a jerk. So the page must be seen standing still for two refreshes first.
+   */
+  function settleWhenStill() {
+    if (lenis) return settle();
+    const y = getY();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (Math.abs(getY() - y) < 1) settle();
+      else if (!glide) settleAfter(SCROLL_IDLE_MS);
+    }));
+  }
   const settleAfter = (ms) => {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(settle, ms);
+    idleTimer = setTimeout(settleWhenStill, ms);
   };
 
   /** Every wheel movement passes through here first (Lenis's `virtualScroll`). False: this one is dealt with. */

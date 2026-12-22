@@ -1,4 +1,5 @@
-import { unpackMotion } from "./unpack.js";
+/** Loaded only if it's needed on this thread; with the page's release tag, as the film's own thread has no import map. */
+const unpackMotion = async (...args) => (await import(`./unpack.js${new URL(import.meta.url).search}`)).unpackMotion(...args);
 
 /**
  * Fetches the film a piece at a time and keeps the frames around the playhead decoded and on the graphics card.
@@ -79,6 +80,8 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
     const piece = pieces[i];
     const mine = edition;
     piece.state = "loading";
+    piece.film = film;
+    const run = (piece.run = {}); // this download; a newer one for the same piece takes its place
     if (!loading) {
       busySince = performance.now();
       brought = 0;
@@ -86,7 +89,7 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
     loading += 1;
     piece.stop = new AbortController();
     try {
-      const response = await fetch(`${base}${film}-${String(i).padStart(2, "0")}.film?v=${version}`, { signal: piece.stop.signal });
+      const response = await fetch(`${base}${piece.film}-${String(i).padStart(2, "0")}.film?v=${version}`, { signal: piece.stop.signal });
       if (!response.ok) throw new Error(`Film piece ${i}: ${response.status}`);
       const reader = response.body.getReader();
       let held = new Uint8Array(Math.max(1 << 20, Number(response.headers.get("content-length")) || 0));
@@ -96,7 +99,7 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
       let next = 0;
       for (;;) {
         const { done, value } = await reader.read();
-        if (mine !== edition) return;
+        if (mine !== edition || piece.run !== run) return;
         if (value) {
           if (length + value.length > held.length) {
             const bigger = new Uint8Array(Math.max(held.length * 2, length + value.length));
@@ -123,10 +126,10 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
           const { motion, pictures } = header.groups[next];
           const size = pictures.reduce((sum, n) => sum + n, motion);
           if (length < at + size) break;
-          const group = { motion: held.slice(at, at + motion), pictures: [] };
+          const group = { motion: held.slice(at, at + motion), pictures: [] }; // (a copy: it goes to the other thread)
           at += motion;
           for (const n of pictures) {
-            group.pictures.push(held.slice(at, at + n));
+            group.pictures.push(held.subarray(at, at + n));
             at += n;
           }
           piece.groups[next] = group;
@@ -137,7 +140,7 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
       if (!header || next < header.groups.length) throw new Error(`Film piece ${i} was cut short`);
       piece.state = "ready";
     } catch (error) {
-      if (mine !== edition) return;
+      if (mine !== edition || piece.run !== run) return;
       piece.state = "idle";
       if (error.name === "AbortError") return void Object.assign(piece, { header: null, groups: [] });
       piece.tries += 1;
@@ -188,9 +191,9 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
   }
   function pump() {
     while (feed.length && inFlight.size + waiting.length < MOST_IN_FLIGHT) {
-      const { frame, data, key, header } = feed[0];
+      const { frame, data, key, header, film: from } = feed[0];
       if (key) {
-        const wanted = `${film}:${header.codec}:${header.description.join()}`;
+        const wanted = `${from}:${header.codec}:${header.description.join()}`;
         if (config !== wanted || !decoder || decoder.state !== "configured") {
           if (inFlight.size) return; // let the last pictures of the old settings out first
           config = wanted;
@@ -218,7 +221,7 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
 
   // ---------- Keeping the right frames ----------
   function motionOf(i, g) {
-    const key = `${film}:${i}:${g}`;
+    const key = `${pieces[i].film}:${i}:${g}`;
     if (!flows.has(key)) {
       const { header, groups } = pieces[i];
       const count = Math.min(GROUP, pieces[i].frames - g * GROUP);
@@ -249,10 +252,21 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
     pieceAt,
     get film() { return film; },
     get size() { return ring[0].picture; },
-    /** Switches to another edit (shape or size) of the same film; the frame numbers are the same in all of them. */
-    choose(name) {
+    /**
+     * Switches to another edit (shape or size) of the same film; the frame numbers are the same in all of them.
+     * `gently`: only the size differs, so what has already arrived is still good, and nothing on screen changes.
+     */
+    choose(name, gently = false) {
       if (name === film) return;
       film = name;
+      if (gently) {
+        for (const piece of pieces) {
+          if (piece.state !== "loading") continue;
+          piece.stop?.abort();
+          Object.assign(piece, { state: "idle", run: null, header: null, groups: [], tries: 0, retryAt: 0 });
+        }
+        return;
+      }
       edition += 1;
       loading = 0;
       dropWork();
@@ -287,7 +301,7 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
           if ((!slot || slot.stale) && !inFlight.has(f) && !waiting.some((w) => w.frame === f) && !feed.some((w) => w.frame === f)) missing = true;
         }
         if (missing && !feed.some((w) => w.first === start)) {
-          group.pictures.forEach((data, k) => feed.push({ frame: start + k, data, key: k === 0, header: piece.header, first: start, last: start + group.pictures.length - 1 }));
+          group.pictures.forEach((data, k) => feed.push({ frame: start + k, data, key: k === 0, header: piece.header, film: piece.film, first: start, last: start + group.pictures.length - 1 }));
         }
         behind ||= missing;
       }
@@ -297,6 +311,11 @@ export function createReel({ stage, index, base, version, slots = 20, onTrouble,
     /** Moves decoded pictures onto the graphics card, a few per screen refresh so none of them is held up. */
     settle(frame, dir, most = 2) {
       const first = Math.floor(frame);
+      // With the next few pictures in place there is no hurry: one at a time, so no refresh carries three.
+      let ready = 0;
+      while (ready < 4 && slotOf(first + (dir < 0 ? -ready : 1 + ready))?.stale === false) ready += 1;
+      if (ready >= 4) most = 1;
+      else if (ready >= 2) most = Math.min(most, 2);
       const score = (f) => (f < 0 ? Infinity : dir < 0 ? (f > first + 1 ? 1000 + f - first : first - f) : f < first ? 1000 + first - f : f - first);
       let moved = 0;
       while (waiting.length && moved < most) {

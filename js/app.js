@@ -540,8 +540,9 @@ async function boot() {
     cover: frameCover,
     still: reducedMotion || Boolean(link.saveData),
     light: weak || /2g/.test(link.effectiveType ?? ""),
-    fullHd: lowPower,
+    fullHd: lowPower || isSmall || coarsePointer,
     snow: !reducedMotion,
+    apart: isSmall || coarsePointer, // phones: scrolling and the film mustn't wait for each other
   });
   // Section headings split in the real font too.
   Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]).then(sectionReveals);
@@ -660,6 +661,7 @@ async function boot() {
       for (const el of elements) {
         el.style.opacity = opacity;
         el.style.visibility = opacity ? "" : "hidden"; // out of reach of the mouse and the Tab key too
+        el.classList.toggle("is-away", !opacity); // and its small animations stop
       }
     };
   };
@@ -726,6 +728,8 @@ async function boot() {
     remember();
   }).observe($("main"));
 
+  const dialogs = document.getElementsByTagName("dialog"); // a live list: nothing to search for on every refresh
+  let shownLink = "";
   let last = performance.now();
   const steady = document.timeline ?? { currentTime: null };
   gsap.ticker.add(() => {
@@ -739,7 +743,7 @@ async function boot() {
     }
     // A full-screen photo viewer hides the film: stop drawing it (and re-blurring the
     // backdrop behind the viewer) until it closes.
-    if (document.querySelector("dialog.spread[open], dialog.lightbox[open]")) return;
+    for (const dialog of dialogs) if (dialog.open && dialog.matches(".spread, .lightbox")) return film.pause();
 
     // Lenis knows the scroll position to a fraction of a pixel; the browser may round it.
     const y = lenis && !coarsePointer ? lenis.animatedScroll : window.scrollY;
@@ -753,6 +757,8 @@ async function boot() {
     showHero((0.46 - s.hero) / 0.26); // gone before the name would slide under the header
     showCard(s.hud > 0.6 ? s.active : -1);
     const current = s.contact > 0.5 ? "#contact" : s.projects > 0.5 ? "#projects" : s.hero > 0.6 ? "#experience" : "";
+    if (current === shownLink) return;
+    shownLink = current;
     navLinks.forEach((link) => link.classList.toggle("is-current", link.getAttribute("href") === current));
   });
 }
