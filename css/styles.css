@@ -84,6 +84,20 @@ img { display: block; max-width: 100%; }
 .film-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film-still { filter: url(#grade); }
 .film { opacity: 0; transition: opacity 0.6s ease; }
+/* iPhones: the page's colour shows behind Safari's bottom bar, so the film melts into it (js/app.js, createEdge). */
+.film-edge { display: none; }
+@supports (-webkit-touch-callout: none) {
+  body { background: rgb(138, 147, 166); }
+  @media (max-width: 500px) and (orientation: portrait) {
+    .film-edge {
+      display: block; position: fixed; z-index: 1; left: 0; right: 0; bottom: -200px; height: 310px; pointer-events: none;
+      background-color: rgb(138, 147, 166);
+      -webkit-mask-image: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.5) 60px, #000 106px);
+      mask-image: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.5) 60px, #000 106px);
+    }
+  }
+}
+.has-world .film-edge { visibility: hidden; }
 /* The live 3D world shows only while Summit Run is on. */
 .scene { visibility: hidden; }
 .has-world .scene { visibility: visible; }

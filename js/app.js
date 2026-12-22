@@ -474,6 +474,31 @@ function frameCover() {
 }
 
 /**
+ * iPhones: Safari draws nothing fixed behind its bottom bar, so the page's own colour shows there, under the film.
+ * It follows the film: one colour for each stop, between those of the picture's top and bottom edges (Safari may use
+ * it behind the clock as well), and the film's last strip melts into it (.film-edge).
+ */
+const EDGES = [[138,147,166],[182,183,186],[138,145,160],[157,158,163],[152,147,147],[131,133,142],[95,102,123],[122,136,163],[105,123,154],[174,176,181],[137,144,159],[82,99,131],[110,127,164]];
+function createEdge(rests) {
+  if (!CSS.supports("-webkit-touch-callout", "none")) return () => {};
+  const strip = $("[data-film-edge]");
+  const tint = $('meta[name="theme-color"]');
+  let shown = "";
+  let at = -1e9;
+  return (frame, now) => {
+    if (now - at < 100) return; // small steps, a few a second: nothing to repaint in between
+    at = now;
+    let i = rests.length - 2;
+    while (i > 0 && frame < rests[i]) i -= 1;
+    const share = Math.min(1, Math.max(0, (frame - rests[i]) / (rests[i + 1] - rests[i])));
+    const colour = `rgb(${EDGES[i].map((v, k) => Math.round(v + (EDGES[i + 1][k] - v) * share)).join(", ")})`;
+    if (colour === shown) return;
+    shown = colour;
+    document.body.style.background = strip.style.backgroundColor = tint.content = colour;
+  };
+}
+
+/**
  * Fetches and decodes the project cards' photos while the visitor is still on the mountain,
  * a few at a time in still moments, so the panel's first paint has nothing left to decode.
  */
@@ -728,6 +753,7 @@ async function boot() {
     remember();
   }).observe($("main"));
 
+  const showEdge = createEdge(film.rests);
   const dialogs = document.getElementsByTagName("dialog"); // a live list: nothing to search for on every refresh
   let shownLink = "";
   let last = performance.now();
@@ -751,6 +777,7 @@ async function boot() {
     const before = film.frame;
     film.update(guide.frameAt(y), now);
     if (Math.abs(film.frame - before) > 0.01) stir();
+    showEdge(film.frame, now);
     const s = Object.assign(guide.read(y), followCar(film));
     timeline.update(s.progress, s.active);
     showHud(s.hud);
