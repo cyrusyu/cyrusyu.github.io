@@ -157,7 +157,7 @@ export function createViewer({ reducedMotion = false, paused = () => false }) {
   function place(each) {
     const { about } = each.model;
     const { camera, sun } = gl;
-    const view = about.view(each.eased);
+    const view = about.view(each.eased, each.at);
     const yaw = view.yaw + each.yaw;
     const pitch = clamp(view.pitch + each.pitch, view.low ?? -0.1, 1.35);
     const away = view.radius / Math.sin((camera.fov * Math.PI) / 360);
@@ -277,19 +277,26 @@ export function createViewer({ reducedMotion = false, paused = () => false }) {
     await stillness();
     if (gl !== into || into.lost || each.prepared === into) return;
     each.prepared = into;
-    if (card === each) return;
-    if (card?.model) into.scene.remove(card.model.root);
-    into.scene.add(model.root);
-    step(each, 0);
-    place(each);
-    into.renderer.render(into.scene, into.camera);
-    into.scene.remove(model.root);
-    if (!card?.model) return;
-    into.scene.add(card.model.root); // and back to the one on show, before the screen refreshes
-    card.night = "";
-    step(card, 0);
-    place(card);
-    into.renderer.render(into.scene, into.camera);
+    const { at } = each;
+    for (const stop of model.about.tour ?? [at]) { // a tour shows some of its bodies only later on
+      if (stop !== at) await stillness();
+      if (gl !== into || into.lost || card === each) return;
+      if (card?.model) into.scene.remove(card.model.root);
+      into.scene.add(model.root);
+      each.at = stop;
+      step(each, 0);
+      place(each);
+      into.renderer.render(into.scene, into.camera);
+      into.scene.remove(model.root);
+      each.at = at;
+      step(each, 0);
+      if (!card?.model) continue;
+      into.scene.add(card.model.root); // and back to the one on show, before the screen refreshes
+      card.night = "";
+      step(card, 0);
+      place(card);
+      into.renderer.render(into.scene, into.camera);
+    }
   }
 
   /** Moves the canvas into a card, once its part is ready to draw. */

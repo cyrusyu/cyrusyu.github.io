@@ -76,6 +76,7 @@ export const projects = [
       "Eleven 10s26p modules of 21700 cells, in series. In each module the cells are ultrasonically wire-bonded to aluminum busbars with cell-level fusing, and sit on thermal interface material over a cold plate.\n\n" +
       "Flexible HV busbars join the modules, so any one of them can come out for repair. A BDU and a BMS control the pack, and a cold plate and reservoir loop cools it.\n\n" +
       "We designed it in SolidWorks and kept the documentation in PDM and SharePoint. I worked with Stellantis, Hesse Mechatronics, Samsung and Dana to fit their parts in and set up validation tests. At competition we tested the BDU for continuity, insulation resistance and HV switching.",
+    interactive: { module: "part", alt: "3D model of a battery module, exploded: base plate, cell holders, rows of cells, black case, aluminum busbars, blue cover and bolts" },
     images: photos("battery-pack", [
       ["01-module-in-hand", 208, 243, "A finished module", "Cyrus holding a finished battery module at competition"],
       ["02-competition-testing", 529, 358, "Testing at competition", "The team testing the pack at the Battery Innovation Center"],

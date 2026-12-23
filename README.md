@@ -71,7 +71,7 @@ this repository, not the models themselves:
 - ["Urban Street Food Truck"](https://sketchfab.com/3d-models/urban-street-food-truck-fc79f10c9699476eaa58053191331af9) by ARTEL_3D, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), materials rebuilt
 - ["Tesla 2018 Model 3"](https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f) by Ameer Studio, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - ["Excavator"](https://sketchfab.com/3d-models/excavator-3c4d505819294b4982a67218fa8baaa2) by Anton Krupnov, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), lettering removed
-- ["FIAT DUCATO VAN 2023"](https://sketchfab.com/3d-models/fiat-ducato-van-2023-719410abfa414f399600a07ec2a3b2f4) by DR1KING100K, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), repainted
+- ["FIAT DUCATO VAN 2023"](https://sketchfab.com/3d-models/fiat-ducato-van-2023-719410abfa414f399600a07ec2a3b2f4) by DR1KING100K, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), repainted; a simplified copy is part of `assets/projects/battery-pack/model.bin`
 - ["Tesla Semi Long Range Prototype (2023)"](https://sketchfab.com/3d-models/tesla-semi-long-range-prototype-2023-4accb782b9524494a82e96148c5ce79b) by geyges, [Sketchfab Standard License](https://sketchfab.com/licenses)
 - "Electron - Rocket Lab", listed above
 

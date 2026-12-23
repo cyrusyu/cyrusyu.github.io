@@ -2,7 +2,7 @@
 // project card loads: node tools/parts/pack.mjs <folder with parts.json> <out.bin> [crease angle]
 //
 // The file is deflated: a length, a JSON header, then each mesh's 16-bit positions, 8-bit normals and indices, stored
-// as differences so they pack tightly. js/parts/model.js unpacks it. Copies of one mesh are stored once.
+// as differences so they pack tightly. js/parts/shaper.js unpacks it. Copies of one mesh are stored once.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateRawSync } from "node:zlib";

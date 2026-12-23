@@ -19,6 +19,7 @@ const mixed = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 const FINISH = {
   polished: { metalness: 1, roughness: 0.16 },
   brushed: { metalness: 1, roughness: 0.34 },
+  cast: { metalness: 0.45, roughness: 0.4 },
   black: { metalness: 0.85, roughness: 0.42 },
   anodised: { metalness: 0.9, roughness: 0.3 },
   print: { metalness: 0, roughness: 0.72 },
@@ -368,4 +369,158 @@ const bench = {
   },
 };
 
-export const scenes = { keychain, "key-fob": keyFob, hangboard, "floodlight-mount": floodlight, "pc-test-bench": bench };
+/** Words lying on top of something. */
+function label(text, x, y, z, wide) {
+  const face = Object.assign(document.createElement("canvas"), { width: 256, height: 96 });
+  const pen = face.getContext("2d");
+  pen.fillStyle = "#fff";
+  pen.font = "700 84px Inter, system-ui, sans-serif";
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  pen.fillText(text, 128, 52);
+  const map = new THREE.CanvasTexture(face);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const words = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide * 0.375), new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.6 }));
+  words.position.set(x, y, z);
+  return words;
+}
+
+/**
+ * The battery pack, in the pack's axes: x toward the van's tail, z = 0 under the tray. One module goes together, joins
+ * ten more in the tray, the busbars link all eleven in series, and the van comes down over the pack.
+ */
+const battery = {
+  verbs: ["Build the pack", "Take it apart"],
+  seconds: 17,
+  hold: [2.4, 7],
+  tour: [0, 0.18, 0.66, 1], // moments to draw ahead of time, so that nothing is new to the graphics card later
+  view: (_, at) => {
+    const stops = [ // when, looking at, how much fits, and from where
+      [0, [-295, 0, 322], 442, -0.62, 0.24], [0.2, [-295, 0, 100], 330, -0.4, 0.42], [0.24, [-295, 0, 130], 350, -0.4, 0.42],
+      [0.38, [0, 0, 40], 1190, -0.5, 0.72], [0.52, [0, 0, 60], 1120, -0.3, 0.86], [0.69, [0, 0, 60], 1090, 0.12, 0.8],
+      [0.8, [0, 0, 1200], 2500, -0.62, 0.15], [1, [-60, 0, 960], 2120, -0.86, 0.15],
+    ];
+    const i = Math.max(1, stops.findIndex(([when]) => at <= when));
+    const [a, b] = [stops[i - 1], stops[i]];
+    const t = part(at, a[0], b[0]);
+    const radius = a[2] * (b[2] / a[2]) ** t;
+    return { at: mixed(a[1], b[1], t), radius, yaw: mix(a[3], b[3], t), pitch: mix(a[4], b[4], t), low: 0.03, shade: radius * mix(1.5, 2.1, part(at, 0.69, 0.78)) };
+  },
+  build({ root, bodies: b }) {
+    const lot = (names) => {
+      const group = new THREE.Group();
+      group.add(...names.map((name) => b[name]));
+      return group;
+    };
+    const COVER = "#4a74bd";
+    const metal = (name) => dress(b[name], "cast", "#dfe3e7");
+    dress(b.base, "cast", "#b9c0c8");
+    for (const name of ["spacer_low", "spacer_top"]) dress(b[name], "plastic", "#e9ebee");
+    dress(b.cells, "cast", "#aab4c0");
+    dress(b.hero_wall, "plastic", "#1d2024");
+    dress(b.hero_cover, "plastic", COVER);
+    for (const name of ["hero_bars", "hero_bolts", "bdu_posts", "bosses"]) metal(name);
+    for (const name of ["bdu", "bms"]) dress(b[name], "plastic", "#2b3037");
+    dress(b.harness, "plastic", "#e3b51e");
+    dress(b.coolant, "plastic", "#2f8fdc");
+    dress(b.plates, "cast", "#c3cad1");
+    dress(b.tray, "cast", "#8d98a5");
+    dress(b.rim, "cast", "#cdd3d9");
+    dress(b.mounts, "black", "#59626d");
+    dress(b.cross, "cast", "#6b7683");
+
+    const pack = new THREE.Group();
+    root.add(pack);
+    // The module's layers, and how far apart they start.
+    const hero = new THREE.Group();
+    const layers = [[["base"], 0], [["spacer_low"], 45], [["cells"], 95], [["hero_wall"], 215], [["spacer_top"], 330], [["hero_bars"], 385], [["hero_cover"], 450], [["hero_bolts"], 520]].map(([names, apart]) => ({ group: lot(names), apart }));
+    hero.add(...layers.map(({ group }) => group));
+    const inside = [layers[1], layers[2], layers[4], layers[5]];
+    // Out of sight once the cover is on, but for the terminals, which stand in for the busbars' ends from there.
+    pack.add(hero);
+    const tray = lot(["tray", "rim", "mounts", "bosses", "cross", "plates", "coolant"]);
+    pack.add(tray);
+    const others = Object.keys(b).filter((name) => /^m\d\d_case$/.test(name)).map((name) => {
+      const id = name.slice(0, 3);
+      dress(b[name], "plastic", "#1d2024");
+      dress(b[`${id}_cover`], "plastic", COVER);
+      metal(`${id}_metal`);
+      const group = lot([name, `${id}_cover`, `${id}_metal`]);
+      pack.add(group);
+      return { group, when: 0.33 + 0.026 * (+id[1] * 1.1 + +id[2] * 0.75) };
+    });
+    const boxes = [["bdu", "bdu_posts"], ["bms"]].map((names) => lot(names));
+    boxes[0].add(label("BDU", 900, 436, 117.6, 250));
+    boxes[1].add(label("BMS", 860, -434, 83.6, 220));
+    const harness = lot(["harness"]);
+    pack.add(...boxes, harness);
+    // The busbars, in the order the current takes through the string.
+    const links = Object.keys(b).filter((name) => name.startsWith("hv_")).sort().map((name) => {
+      const look = b[name].userData.material;
+      dress(b[name], "plastic", "#ff5a1f");
+      look.emissive.set("#ff6a2a");
+      b[name].userData.own = true;
+      pack.add(b[name]);
+      return { body: b[name], look };
+    });
+
+    const van = new THREE.Group();
+    const looks = { trim: ["plastic", "#17191c"], chrome: ["polished", "#d5d8dc"], tyre: ["print", "#141619"], rim: ["cast", "#b4b9bf"], red: ["glass", "#a3100d"], lens: ["glass", "#e9eff3"], lamp: ["polished", "#d5d8dc"], white: ["plastic", "#dcdfe1"] };
+    for (const [name, look] of Object.entries(looks)) dress(b[`van_${name}`], ...look);
+    const shell = lot(Object.keys(looks).map((name) => `van_${name}`));
+    dress(b.van_body, "plastic", "#f1f2f2");
+    dress(b.van_glass, "glass", "#0d1318");
+    for (const name of ["van_body", "van_glass"]) {
+      b[name].userData.own = true;
+      b[name].userData.material.transparent = true;
+      b[name].userData.material.shadowSide = THREE.DoubleSide;
+    }
+    const [paint, clear] = [new THREE.Color("#f1f2f2"), new THREE.Color("#5f93d6")];
+    van.add(shell, b.van_body, b.van_glass);
+    root.add(van);
+    floor(root, -0.5, 30000);
+
+    return ({ at, clock }) => {
+      layers.forEach(({ group, apart }, i) => { group.position.z = apart * (1 - part(at, 0.012 * i, 0.09 + 0.013 * i)); });
+      const shut = at > 0.2;
+      for (const { group } of inside) group.visible = !shut || group === layers[5].group;
+      // It lifts to let the tray in under it, and comes down into its place.
+      hero.position.z = 330 * (part(at, 0.2, 0.26) - part(at, 0.33, 0.39));
+      const slid = part(at, 0.22, 0.34);
+      tray.visible = at > 0.22;
+      tray.position.x = 4200 * (1 - slid);
+      for (const { group, when } of others) {
+        const down = part(at, when, when + 0.075);
+        group.visible = at > when;
+        group.position.z = 1000 * (1 - down);
+      }
+      boxes.forEach((group, i) => {
+        const when = 0.47 + i * 0.02;
+        group.visible = at > when;
+        group.position.z = 700 * (1 - part(at, when, when + 0.06));
+      });
+      harness.visible = at > 0.52;
+      harness.position.z = 420 * (1 - part(at, 0.52, 0.57));
+      links.forEach(({ body, look }, i) => {
+        const when = 0.535 + i * 0.0085;
+        body.visible = at > when;
+        body.position.z = 260 * (1 - part(at, when, when + 0.035));
+        // Once the string is whole, the current runs round it.
+        const beat = (clock * 0.5 - i / links.length) % 1;
+        look.emissiveIntensity = part(at, 0.67, 0.7) * (0.25 + 1.5 * Math.exp(-((beat + 1) % 1) * 6));
+      });
+      van.visible = at > 0.72;
+      const met = part(at, 0.84, 0.93);
+      van.position.z = 3000 * (1 - part(at, 0.72, 0.84)) + 520 * (1 - met);
+      pack.position.z = 205 * part(at, 0.81, 0.92);
+      const seen = 1 - part(at, 0.92, 1);
+      b.van_body.userData.material.opacity = mix(0.3, 1, seen); // clear at the end, to show the pack in its place
+      b.van_body.userData.material.color.lerpColors(clear, paint, seen);
+      b.van_glass.userData.material.opacity = mix(0.35, 1, seen);
+      return at < 0.67;
+    };
+  },
+};
+
+export const scenes = { "battery-pack": battery, keychain, "key-fob": keyFob, hangboard, "floodlight-mount": floodlight, "pc-test-bench": bench };
