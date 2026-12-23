@@ -417,6 +417,23 @@ main section > * { pointer-events: auto; }
 }
 .pcard__stage.is-live .pcard__hint:not(:empty) { opacity: 1; }
 .pcard__photos { right: 10px; bottom: 10px; border: 0; pointer-events: auto; cursor: zoom-in; }
+/* The 3D parts (js/parts). --night, from 0 to 1, is set by a part that goes dark. */
+.pcard__stage--part { user-select: none; -webkit-user-select: none; }
+.pcard__stage--part::before {
+  content: ""; position: absolute; inset: 0; opacity: var(--night, 0); background: linear-gradient(180deg, #0d1828, #1a2a40);
+}
+.pcard__stage--part .pcard__poster { padding: 0; transition: none; }
+.pcard__stage--part .pcard__canvas { cursor: grab; transition: none; }
+.pcard__stage--part.is-turning .pcard__canvas { cursor: grabbing; }
+.pcard__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin-top: 10px; }
+.pcard__bar .pcard__photos { position: relative; right: auto; bottom: auto; min-height: 36px; margin-left: auto; padding: 0 13px; }
+.pcard__work {
+  min-height: 40px; padding: 0 15px; border: 0; border-radius: 999px;
+  background: var(--accent); color: #fff; font: 600 0.82rem/1 var(--sans); cursor: pointer;
+  opacity: 0; visibility: hidden; transition: opacity 0.4s, transform 0.3s var(--ease-out);
+}
+.pcard__stage.is-ready + .pcard__bar .pcard__work { opacity: 1; visibility: visible; }
+.pcard__work:active { transform: scale(0.96); }
 
 .pcard__body { min-width: 0; display: flex; flex-direction: column; padding: 2px 6px 4px; }
 .pcard__title { font-size: clamp(1.3rem, 2vw, 1.6rem); font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; }

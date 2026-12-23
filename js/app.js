@@ -734,7 +734,7 @@ async function boot() {
   remember();
   // A link straight to a section (…/#projects) lands on that section's stop, not on the bare anchor,
   // and again once the fonts have settled the layout, unless the visitor has already moved.
-  const landing = { "#roles": destinations.experience, "#projects": destinations.projects, "#contact": destinations.contact }[location.hash];
+  const landing = { "#roles": destinations.experience, "#projects": destinations.projects, "#contact": destinations.contact }[location.hash.startsWith("#project-") ? "#projects" : location.hash];
   let moved = !landing;
   for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(type, () => (moved = true), { once: true, passive: true });
   const land = () => moved || jumpTo(landing());

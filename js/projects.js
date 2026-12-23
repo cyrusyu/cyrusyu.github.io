@@ -397,7 +397,7 @@ function projectCard(project, spread) {
     }
     body.append(links);
   }
-  const media = project.interactive ? liveStage(project, spread) : project.images.length ? stackButton(project, spread) : element("div");
+  const media = project.interactive?.module === "part" ? partStage(project, spread) : project.interactive ? liveStage(project, spread) : project.images.length ? stackButton(project, spread) : element("div");
   card.append(media, body);
   return card;
 }
@@ -462,6 +462,50 @@ function liveStage(project, spread) {
   return stage;
 }
 
+/** The 3D parts' viewer, shared by all their cards. Loaded once: when the page is still, or as the first card comes near. */
+let viewer = null;
+const paused = () => Boolean(document.querySelector("dialog[open]")) || document.documentElement.classList.contains("is-playing");
+const partViewer = () => (viewer ??= import("./parts/viewer.js").then(({ createViewer }) => {
+  const made = createViewer({ reducedMotion, paused });
+  if (new URLSearchParams(location.search).has("debug")) window.__parts = made;
+  return made;
+}));
+
+/** A 3D part that moves: a picture of it until its model has loaded, with a button to work it and one for the photos. */
+function partStage(project, spread) {
+  const stage = element("div", "pcard__stage pcard__stage--part");
+  const poster = element("img", "pcard__poster");
+  Object.assign(poster, { src: `assets/projects/${project.id}/model.webp`, alt: project.interactive.alt, width: 1040, height: 780, loading: "lazy", decoding: "async", draggable: false });
+  const work = element("button", "pcard__work");
+  work.type = "button";
+  const photos = element("button", "pcard__badge pcard__photos");
+  photos.type = "button";
+  photos.setAttribute("aria-label", `Show all ${photoCount(project.images)} of ${project.title}`);
+  photos.append(element("span", "pcard__badge-icon"), photoCount(project.images));
+  photos.addEventListener("click", () => spread.open(project, photos));
+  stage.append(poster);
+  const bar = element("div", "pcard__bar"); // under the picture, so neither button hides any of the part
+  bar.append(work, photos);
+  const media = element("div", "pcard__media");
+  media.append(stage, bar);
+  if (!("WebGL2RenderingContext" in window && "DecompressionStream" in window)) return media;
+
+  let started = false;
+  const start = () => !started && (started = true) && partViewer()
+    .then((made) => made.add({ id: project.id, url: `assets/projects/${project.id}/model.bin`, stage, button: work }))
+    .catch((error) => console.warn("3D parts unavailable:", error));
+  if (!window.matchMedia("(pointer: coarse)").matches) {
+    settled.then(() => whenQuiet(start));
+  }
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    start();
+  }, { rootMargin: "300px" });
+  observer.observe(stage);
+  return media;
+}
+
 /** Shows "Read more" only on cards whose text is cut off at the current width. */
 function watchOverflow(cards) {
   const check = () => {
@@ -522,7 +566,7 @@ function createSlider(track, controls) {
   let suppressClick = 0;
   track.addEventListener("pointerdown", (event) => {
     if (event.pointerType !== "mouse" || event.button !== 0) return;
-    if (event.target.closest(".pcard__canvas")) return; // the robot arm takes its own clicks
+    if (event.target.closest(".pcard__canvas, .pcard__stage--part")) return; // the 3D models take their own drags
     drag = { x: event.clientX, left: track.scrollLeft, start: nearest(), moved: false, id: event.pointerId };
   });
   track.addEventListener("pointermove", (event) => {

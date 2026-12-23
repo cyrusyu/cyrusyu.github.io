@@ -25,8 +25,9 @@
  * @property {string} description Plain text. Blank lines split paragraphs.
  * @property {ProjectImage[]} images  The first image is the top of the stack.
  * @property {ProjectLink[]} [links]
- * @property {{ module: "robot-arm", model: string }} [interactive]  A live 3D model in place
- *                                of the photo stack (the photos open from a button instead).
+ * @property {{ module: "robot-arm", model: string } | { module: "part", alt: string }} [interactive]
+ *                                A live 3D model in place of the photo stack (the photos open from a button
+ *                                instead). A "part" is assets/projects/<id>/model.bin, moved by js/parts/scenes.js.
  */
 
 /**
@@ -168,6 +169,7 @@ export const projects = [
     description:
       "Crimp edges for finger training, with triangular infill underneath. It hooks over a pull-up bar or a dumbbell handle with no fasteners.\n\n" +
       "I printed it in PLA and annealed it, and it holds over 40 kg per grip without failing.",
+    interactive: { module: "part", alt: "3D model of the hangboard above a pull-up bar: a black printed hook over two stepped finger slots" },
     images: photos("hangboard", [
       ["01-pull-up-bar", 351, 198, "On a pull-up bar", "Hangboard hooked over a doorway pull-up bar"],
       ["02-dumbbell", 242, 261, "On a dumbbell", "Hangboard lifting a dumbbell in one hand"],
@@ -196,6 +198,7 @@ export const projects = [
     description:
       "Two side plates, clamped by three screws around a gear.\n\n" +
       "I designed it in SolidWorks, machined the parts on a manual lathe, mill and drill press, then sanded and buffed them.",
+    interactive: { module: "part", alt: "3D model of the keychain hanging from a peg by its ring: a steel barrel, two aluminum plates with three black screws, and a purple gear" },
     images: photos("keychain", [
       ["01-machined", 174, 242, "Finished", "The finished keychain on its ring"],
       ["02-render", 269, 209, "Render", "Render of the keychain"],
@@ -209,6 +212,7 @@ export const projects = [
     tags: ["3D printing", "Snap fits"],
     description:
       "A compact PLA holder for a MagSafe puck and an AirTag key fob. The two halves snap together with no screws.",
+    interactive: { module: "part", alt: "3D model of the round case closed on the back of a phone" },
     images: photos("key-fob", [
       ["01-open", 223, 177, "Open", "The case open on the back of a phone, showing the fob inside"],
       ["02-closed", 227, 177, "Closed", "The case closed on the back of a phone"],
@@ -222,6 +226,7 @@ export const projects = [
     tags: ["3D printing"],
     description:
       "Made for a Blink Outdoor 4 floodlight. The light mounts straight into it, and the housing attaches to existing structures with no fasteners or anchors.",
+    interactive: { module: "part", alt: "3D model of the floodlight, its mounting plate and the white printed housing lined up in front of a wall with an old light on it" },
     images: photos("floodlight-mount", [
       ["01-installed", 218, 194, "Installed", "The floodlight installed in its printed housing"],
       ["02-slicer", 334, 204, "Slicer", "Slicer preview of the housing"],
@@ -233,6 +238,7 @@ export const projects = [
     summary: "A working PC from junkyard parts, on a printed open frame.",
     tags: ["3D printing", "Hardware"],
     description: "Scrap PC parts pulled from a junkyard, mounted on an open micro-ATX frame I designed and printed.",
+    interactive: { module: "part", alt: "3D model of the test bench taken apart: the printed frame, power supply, motherboard, processor, cooler and memory hang above each other in order" },
     images: photos("pc-test-bench", [
       ["01-built", 324, 242, "Built", "The assembled PC on its test bench"],
       ["02-frame", 207, 194, "Frame", "The empty printed frame"],
