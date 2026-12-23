@@ -18,7 +18,7 @@ const PATIENCE = 14; // seconds after a visitor's last touch before it carries o
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const vector = new THREE.Vector3();
 
-/** Soft boxes in a dim room: what the metal reflects. */
+/** Soft boxes in a dim room: what the metal reflects. Returns the room and what makes a reflection of it. */
 function studio(renderer) {
   const room = new THREE.Scene();
   const box = new THREE.BoxGeometry();
@@ -36,11 +36,27 @@ function studio(renderer) {
   panel(3, 1, 9.5, 5, 4, 0.2, 1.6);
   panel(0, -5.8, 0, 16, 0.2, 16, 0.75);
   const maker = new THREE.PMREMGenerator(renderer);
-  const map = maker.fromScene(room, 0.025).texture;
-  maker.dispose();
-  room.traverse((o) => o.material?.dispose());
-  box.dispose();
-  return map;
+  return {
+    /** Builds the shaders in the background, as they will be used: drawing into a target, not the screen. */
+    async ready() {
+      maker._setSize?.(256); // (three only makes its blur once it is needed; asked for early, nothing has to wait for it)
+      const target = maker._allocateTargets?.();
+      if (!target || !maker._blurMaterial) return;
+      const blur = new THREE.Mesh(box, maker._blurMaterial);
+      renderer.setRenderTarget(target);
+      const built = [room, blur].map((what) => renderer.compileAsync(what, new THREE.PerspectiveCamera()));
+      renderer.setRenderTarget(null);
+      await Promise.all(built);
+      target.dispose();
+    },
+    make() {
+      const map = maker.fromScene(room, 0.025).texture;
+      maker.dispose();
+      room.traverse((o) => o.material?.dispose());
+      box.dispose();
+      return map;
+    },
+  };
 }
 
 export function createViewer({ reducedMotion = false, paused = () => false }) {
@@ -67,20 +83,29 @@ export function createViewer({ reducedMotion = false, paused = () => false }) {
     card.pose = "";
   }
 
-  function open() {
-    if (gl) return gl;
+  let opening = null;
+  /** Sets up the drawing in steps, each in a still moment of its own: the page waits for the graphics card in every one. */
+  const open = (each) => (gl ? Promise.resolve(gl) : (opening ??= start(each).finally(() => (opening = null))));
+  async function start({ stage }) {
     const canvas = document.createElement("canvas");
     canvas.className = "pcard__canvas";
     canvas.setAttribute("aria-hidden", "true"); // the picture under it says what it shows
     const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
     renderer.debug.checkShaderErrors = false; // it would hold up the first draw
+    await stillness();
+    const { clientWidth: w, clientHeight: h } = stage; // the same in every card, so moving the canvas later costs nothing
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, sharpness()));
+    if (w && h) renderer.setSize(w, h, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
-    scene.environment = studio(renderer);
+    await stillness();
+    const light = studio(renderer);
+    await light.ready();
+    await stillness();
+    scene.environment = light.make();
     const sun = new THREE.DirectionalLight("#fff6ea", 1.6);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(phone ? 512 : 1024);
@@ -89,8 +114,9 @@ export function createViewer({ reducedMotion = false, paused = () => false }) {
     // them again for a part with a lamp of its own would hold up a phone.
     const glow = new THREE.PointLight("#ffedcc", 0, 700, 1.4);
     scene.add(sun, sun.target, glow);
-    const camera = new THREE.PerspectiveCamera(24, 4 / 3, 1, 5000);
-    gl = { canvas, renderer, scene, camera, sun, glow, size: "", lost: false };
+    const camera = new THREE.PerspectiveCamera(24, w && h ? w / h : 4 / 3, 1, 5000);
+    await stillness();
+    gl = { canvas, renderer, scene, camera, sun, glow, size: w && h ? `${w}x${h}` : "", lost: renderer.getContext().isContextLost() };
     canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
       if (gl?.canvas !== canvas) return;
@@ -99,7 +125,7 @@ export function createViewer({ reducedMotion = false, paused = () => false }) {
     });
     canvas.addEventListener("webglcontextrestored", () => {
       if (gl?.canvas !== canvas) return;
-      gl.scene.environment = studio(renderer);
+      gl.scene.environment = studio(renderer).make();
       gl.lost = false;
       if (card) {
         card.night = card.pose = "";
@@ -228,7 +254,7 @@ export function createViewer({ reducedMotion = false, paused = () => false }) {
       frame = requestAnimationFrame(draw);
       return;
     }
-    if (lightened > 1 && last && (skip = !skip)) {
+    if ((last && now - last < 12) || (lightened > 1 && last && (skip = !skip))) { // (a fast screen: 60 to 72 pictures a second are plenty)
       frame = requestAnimationFrame(draw);
       return;
     }
@@ -271,7 +297,7 @@ export function createViewer({ reducedMotion = false, paused = () => false }) {
   async function prepare(each) {
     const model = await load(each);
     await stillness();
-    const into = open();
+    const into = await open(each);
     if (each.prepared === into) return;
     await into.renderer.compileAsync(model.root, into.camera, into.scene);
     await stillness();

@@ -54,6 +54,7 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
   const phone = window.matchMedia("(pointer: coarse)").matches;
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !phone, powerPreference: "low-power" });
   renderer.debug.checkShaderErrors = false; // see world.js: avoids a blocking driver call on first draw
+  await stillness(); // the page waits for the graphics card at each of these steps, so it takes them one at a time
   // It draws beside the full scene: capped, and 1x on integrated graphics (app.js sets .low-power).
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, document.documentElement.classList.contains("low-power") ? 1 : 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -682,6 +683,8 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
   let visible = false;
   let frame = 0;
   let last = 0;
+  let pose = "";
+  let ready = false; // its shaders are built: drawing before that would make the page wait for them
   function update(dt) {
     if (tween) {
       tween.t = Math.min(1, tween.t + dt / tween.duration);
@@ -715,19 +718,28 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
     solve();
     setFingers();
     scene.updateMatrixWorld();
-    updateCables();
     if (!reducedMotion && !demo && mode === "follow" && performance.now() - lastInput > 4000) runDemo();
   }
   function draw(now) {
     frame = 0;
-    if (!visible || document.hidden || paused() || lost) return;
+    if (!ready || !visible || document.hidden || paused() || lost) return;
+    frame = requestAnimationFrame(draw);
+    if (last && now - last < 12) return; // a fast screen: 60 to 72 pictures a second are plenty for a small view
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     update(dt);
+    // Between two moves the last picture can stay.
+    const now3d = slides.length ? "" : [yaw.rotation.y, shoulder.rotation.z, elbow.rotation.z, grip].map((v) => v.toFixed(5)).join(" ");
+    if (now3d && now3d === pose) return;
+    pose = now3d;
+    render();
+  }
+  function render() {
+    updateCables();
     renderer.render(scene, camera);
-    frame = requestAnimationFrame(draw);
   }
   function wake() {
+    pose = "";
     if (lost || frame || !visible) return;
     last = 0;
     frame = requestAnimationFrame(draw);
@@ -739,7 +751,8 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (!frame && visible) renderer.render(scene, camera);
+    pose = "";
+    if (ready && !frame && visible) render();
   }
   new IntersectionObserver((entries) => {
     visible = entries.some((entry) => entry.isIntersecting);
@@ -751,12 +764,16 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
   document.addEventListener("close", () => wake(), true);
   new MutationObserver(() => wake()).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   new ResizeObserver(resize).observe(canvas);
+  await stillness();
   resize();
   update(0);
   // Build the shaders off the main thread before the first draw, so it never stalls a scroll.
   await stillness();
   await renderer.compileAsync(scene, camera);
-  renderer.render(scene, camera);
+  await stillness();
+  ready = true;
+  render();
+  wake();
   hint();
 
   return {
@@ -768,7 +785,7 @@ export async function createRobotArm(canvas, { url, reducedMotion = false, pause
       objects,
       scene,
       settleGrip,
-      render: () => renderer.render(scene, camera),
+      render,
       get held() {
         return held;
       },
@@ -805,26 +822,52 @@ function createTube(material, segments, radial, radius) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   const curve = new THREE.CatmullRomCurve3([], false, "centripetal");
-  const point = new THREE.Vector3();
-  const n = new THREE.Vector3();
+  // The curve is looked up once at each of these points; rings, directions and normals all come from them.
+  const FINE = Math.round(segments * 1.5);
+  const fine = Array.from({ length: FINE + 1 }, () => new THREE.Vector3());
+  const along = new Float32Array(FINE + 1);
+  const centre = Array.from({ length: rings }, () => new THREE.Vector3());
+  const tangent = new THREE.Vector3();
+  const before = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  const N = new THREE.Vector3();
+  const B = new THREE.Vector3();
+  const circle = Array.from({ length: stride }, (_, j) => [Math.cos((j / radial) * Math.PI * 2), Math.sin((j / radial) * Math.PI * 2)]);
   return {
     mesh,
     update(points) {
       curve.points = points;
-      curve.updateArcLengths();
-      const { normals: N, binormals: B } = curve.computeFrenetFrames(segments, false);
+      for (let i = 0; i <= FINE; i++) {
+        curve.getPoint(i / FINE, fine[i]);
+        along[i] = i ? along[i - 1] + fine[i].distanceTo(fine[i - 1]) : 0;
+      }
+      // Rings at even distances.
+      for (let i = 0, k = 1; i < rings; i++) {
+        const at = (i / segments) * along[FINE];
+        while (k < FINE && along[k] < at) k += 1;
+        centre[i].lerpVectors(fine[k - 1], fine[k], Math.min(1, (at - along[k - 1]) / (along[k] - along[k - 1] || 1)));
+      }
       for (let i = 0; i < rings; i++) {
-        curve.getPointAt(i / segments, point);
-        for (let j = 0; j <= radial; j++) {
-          const v = (j / radial) * Math.PI * 2;
-          n.copy(N[i]).multiplyScalar(Math.cos(v)).addScaledVector(B[i], Math.sin(v));
+        tangent.subVectors(centre[Math.min(segments, i + 1)], centre[Math.max(0, i - 1)]).normalize();
+        if (i === 0) {
+          // Any direction square to the cable will do to start from; each ring then turns only as much as the cable bends.
+          const [x, y, z] = [Math.abs(tangent.x), Math.abs(tangent.y), Math.abs(tangent.z)];
+          axis.set(x <= y && x <= z ? 1 : 0, y < x && y <= z ? 1 : 0, z < x && z < y ? 1 : 0);
+          N.crossVectors(tangent, axis).normalize();
+        } else {
+          axis.crossVectors(before, tangent);
+          const bend = axis.length();
+          if (bend > 1e-6) N.applyAxisAngle(axis.divideScalar(bend), Math.asin(Math.min(1, bend)));
+          N.addScaledVector(tangent, -N.dot(tangent)).normalize();
+        }
+        before.copy(tangent);
+        B.crossVectors(tangent, N);
+        for (let j = 0; j < stride; j++) {
+          const [c, s] = circle[j];
           const k = (i * stride + j) * 3;
-          normals[k] = n.x;
-          normals[k + 1] = n.y;
-          normals[k + 2] = n.z;
-          positions[k] = point.x + n.x * radius;
-          positions[k + 1] = point.y + n.y * radius;
-          positions[k + 2] = point.z + n.z * radius;
+          positions[k] = centre[i].x + (normals[k] = N.x * c + B.x * s) * radius;
+          positions[k + 1] = centre[i].y + (normals[k + 1] = N.y * c + B.y * s) * radius;
+          positions[k + 2] = centre[i].z + (normals[k + 2] = N.z * c + B.z * s) * radius;
         }
       }
       geometry.attributes.position.needsUpdate = true;

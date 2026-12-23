@@ -1,5 +1,4 @@
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
 import Lenis from "lenis";
 import { jobs } from "../data/jobs.js";
@@ -13,7 +12,7 @@ import { createSnapper } from "./ui/snap.js";
 import { settle, settled, stir, whenQuiet } from "./ui/quiet.js";
 import { createFilm } from "./film/film.js";
 
-gsap.registerPlugin(ScrollTrigger, SplitText);
+gsap.registerPlugin(SplitText);
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isSmall = window.matchMedia("(max-width: 820px)").matches;
@@ -26,6 +25,7 @@ const climb = [...jobs].sort((a, b) => monthIndex(a.start) - monthIndex(b.start)
 const DRIVE_SHARE = 0.6;
 // Share of the flight chapter spent flying; the rest holds at the landing stop.
 const FLIGHT_SHARE = 0.7;
+const DOZE_AFTER = 60e3; // ms without any input
 
 /**
  * When the latest role is at a company from earlier in the climb, the car doesn't
@@ -211,37 +211,47 @@ function playIntro() {
   rise($(".hero__scroll"), "translateY(24px)", { duration: 900, delay: 700 });
 }
 
+/** Runs `play` once, when the top of `el` has come up to `share` of the way down the screen. */
+function whenReached(el, share, play) {
+  const watch = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting || entry.boundingClientRect.top < 0)) return;
+    watch.disconnect();
+    play();
+  }, { rootMargin: `0px 0px ${Math.round((share - 1) * 100)}% 0px` });
+  watch.observe(el);
+}
+/**
+ * The sections' entrances. Like the intro they run on the compositor. Until their turn they wait at their start in
+ * plain styles: an animation held there would keep a layer of its own for every letter, all the way up the climb.
+ */
 function sectionReveals() {
+  const wait = (el, styles) => {
+    Object.assign(el.style, styles);
+    return () => Object.keys(styles).forEach((name) => (el.style[name] = ""));
+  };
   for (const heading of document.querySelectorAll("section:not(.hero) [data-split]")) {
     const split = unclip(SplitText.create(heading, { type: "words,chars", mask: "chars" }));
-    gsap.from(split.chars, {
-      yPercent: 110,
-      duration: 1,
-      stagger: 0.025,
-      ease: "expo.out",
-      scrollTrigger: { trigger: heading, start: "top 85%", once: true },
-      onComplete: () => split.revert(),
+    const ready = split.chars.map((char) => wait(char, { transform: "translateY(110%)" }));
+    whenReached(heading, 0.85, () => {
+      const letters = split.chars.map((char, i) => rise(char, "translateY(110%)", { duration: 1000, delay: i * 25, easing: EXPO_OUT, fade: false }));
+      ready.forEach((go) => go());
+      letters.at(-1)?.finished.then(() => split.revert(), () => {});
     });
   }
   // Nearly transparent rather than hidden: a hidden panel is never painted ahead of time, so
   // its first paint (photos, shadows) all landed in one frame as it appeared.
-  gsap.from(".projects__panel", {
-    y: 80,
-    opacity: 0.01,
-    duration: 1.2,
-    ease: "expo.out",
-    scrollTrigger: { trigger: ".projects", start: "top 70%" },
-  });
-  // Animate the wrappers, not the pills: the pills have their own CSS transform
-  // transition (hover lift), which fights a GSAP transform and can leave them offset.
-  gsap.from(".contact__email, .contact__links, .arcade", {
-    y: 40,
-    opacity: 0.01,
-    duration: 1,
-    stagger: 0.08,
-    ease: "expo.out",
-    scrollTrigger: { trigger: ".contact", start: "top 60%" },
-  });
+  const enter = (el, from, duration, delay = 0) => {
+    const go = wait(el, { transform: `translateY(${from}px)`, opacity: "0.01" });
+    return () => {
+      el.animate([{ transform: `translateY(${from}px)`, opacity: 0.01 }, { transform: "none", opacity: 1 }], { duration, delay, easing: EXPO_OUT, fill: "backwards" });
+      go();
+    };
+  };
+  const panel = enter($(".projects__panel"), 80, 1200);
+  whenReached($(".projects"), 0.7, panel);
+  // The wrappers, not the pills: those have a transform of their own on hover.
+  const contact = [...document.querySelectorAll(".contact__email, .contact__links, .arcade")].map((el, i) => enter(el, 40, 1000, i * 80));
+  whenReached($(".contact"), 0.6, () => contact.forEach((go) => go()));
 }
 
 // ---------- Experience progress & card ----------
@@ -360,7 +370,7 @@ function followCar(film) {
  * when someone presses Play and never by visitors who don't. Its files are fetched ahead of
  * time once the card is near, so Play has little left to wait for.
  */
-function initGame({ film, lenis, lowPower }) {
+function initGame({ film, lenis, lowPower, awake }) {
   const card = $("[data-arcade]");
   const play = $("[data-play]");
   const cameo = (id) => climb.find((job) => job.id === id)?.cameo;
@@ -410,9 +420,9 @@ function initGame({ film, lenis, lowPower }) {
   const buildPreview = async () => {
     const [{ createTurntable }, { createCar }] = await Promise.all([import("./ui/turntable.js"), import("./scene/car.js")]);
     const car = await createCar();
-    turntable = createTurntable($("[data-arcade-preview]"), car.object, {
+    turntable = await createTurntable($("[data-arcade-preview]"), car.object, {
       reducedMotion,
-      paused: () => document.documentElement.classList.contains("is-playing"),
+      paused: () => ["is-playing", "is-dozing"].some((name) => document.documentElement.classList.contains(name)),
     });
   };
   const observer = new IntersectionObserver((entries) => {
@@ -432,6 +442,7 @@ function initGame({ film, lenis, lowPower }) {
       status.textContent = "";
       play.disabled = false; // so focus can return to it when the game closes
       running.playing = true;
+      awake();
       film.sleep();
       document.documentElement.classList.add("has-world");
       world.resize();
@@ -445,6 +456,7 @@ function initGame({ film, lenis, lowPower }) {
     running.playing = false;
     document.documentElement.classList.remove("has-world");
     film.wake();
+    awake();
     if (coarsePointer) dropWorld();
     turntable?.wake();
   });
@@ -539,9 +551,27 @@ async function boot() {
   let snapper = null;
   const lenis = reducedMotion ? null : new Lenis({ lerp: 0.12, wheelMultiplier: 1, touchMultiplier: 1, virtualScroll: (input) => snapper?.onWheel(input) ?? true });
   if (lenis) {
-    lenis.on("scroll", ScrollTrigger.update);
     gsap.ticker.add((time) => lenis.raf(time * 1000));
     gsap.ticker.lagSmoothing(0);
+  }
+  // The page's clock stops once nothing moves (see the end of boot), and starts again before anything can.
+  let asleep = false;
+  let restful = 0; // seconds that nothing has moved
+  const awake = () => {
+    restful = 0;
+    if (!asleep) return;
+    asleep = false;
+    gsap.ticker.wake();
+  };
+  for (const type of ["wheel", "scroll", "touchstart", "touchmove", "pointerdown", "pointerup", "click", "keydown", "resize", "focus", "hashchange"])
+    window.addEventListener(type, awake, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", awake);
+  if (lenis) {
+    const scrollTo = lenis.scrollTo.bind(lenis);
+    lenis.scrollTo = (...args) => {
+      awake();
+      return scrollTo(...args);
+    };
   }
 
   // Split headings only once the web fonts are in, so letters are measured in the real font
@@ -567,7 +597,6 @@ async function boot() {
     light: weak || /2g/.test(link.effectiveType ?? ""),
     fullHd: lowPower || isSmall || coarsePointer,
     snow: !reducedMotion,
-    apart: isSmall || coarsePointer, // phones: scrolling and the film mustn't wait for each other
   });
   // Section headings split in the real font too.
   Promise.race([headingFonts.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]).then(sectionReveals);
@@ -580,7 +609,7 @@ async function boot() {
     clearInterval(watch);
     settle();
   }, 250);
-  const game = initGame({ film, lenis, lowPower });
+  const game = initGame({ film, lenis, lowPower, awake });
   if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { __film: film, __lenis: lenis, __game: game });
 
   const sections = {
@@ -698,6 +727,7 @@ async function boot() {
     guide.measure();
     film.resize();
     game?.world?.resize();
+    awake();
   };
   // Every stop's scroll position depends on the window's size, so a resized or turned screen would
   // otherwise leave the reader at some other stop. The stop they were at is kept instead.
@@ -751,14 +781,34 @@ async function boot() {
   new ResizeObserver(() => {
     guide.measure();
     remember();
+    awake();
   }).observe($("main"));
+
+  // Nobody has touched the page for a minute: the snow dies down and the 3D views stand still until someone does.
+  let dozing = false;
+  let touchedAt = performance.now();
+  const doze = (on) => {
+    dozing = on;
+    film.doze(on);
+    document.documentElement.classList.toggle("is-dozing", on);
+  };
+  for (const type of ["pointermove", "wheel", "scroll", "touchstart", "pointerdown", "keydown", "focus"])
+    window.addEventListener(type, () => {
+      touchedAt = performance.now();
+      if (dozing) doze(false);
+    }, { capture: true, passive: true });
+  setInterval(() => !dozing && !game?.playing && performance.now() - touchedAt > DOZE_AFTER && doze(true), 5000);
 
   const showEdge = createEdge(film.rests);
   const dialogs = document.getElementsByTagName("dialog"); // a live list: nothing to search for on every refresh
   let shownLink = "";
   let last = performance.now();
   const steady = document.timeline ?? { currentTime: null };
+  /** A GSAP animation that is running, or waiting to. */
+  const animating = () => gsap.globalTimeline.getChildren(true, true, true).some((tween) => !tween.paused() && tween.totalProgress() < 1);
+  let lastY = -1;
   gsap.ticker.add(() => {
+    asleep = false;
     // The refresh's own time, not the moment this code runs: motion then steps evenly.
     const now = steady.currentTime ?? performance.now();
     const elapsed = (now - last) / 1000;
@@ -775,8 +825,17 @@ async function boot() {
     const y = lenis && !coarsePointer ? lenis.animatedScroll : window.scrollY;
     seenY = y;
     const before = film.frame;
-    film.update(guide.frameAt(y), now);
-    if (Math.abs(film.frame - before) > 0.01) stir();
+    const target = guide.frameAt(y);
+    film.update(target, now);
+    const moving = Math.abs(film.frame - before) > 0.01;
+    if (moving) stir();
+    // Nothing has moved for a moment: stop until something does. (The film plays on by itself, on its own thread.)
+    restful = moving || y !== lastY || film.driven || Math.abs(film.frame - target) > 0.51 || lenis?.isScrolling ? 0 : restful + Math.min(0.1, elapsed); // (the first refresh after a sleep counts as one refresh)
+    lastY = y;
+    if (restful > 0.6 && !animating()) {
+      asleep = true;
+      gsap.ticker.sleep();
+    }
     showEdge(film.frame, now);
     const s = Object.assign(guide.read(y), followCar(film));
     timeline.update(s.progress, s.active);

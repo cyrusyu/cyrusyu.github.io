@@ -1,7 +1,7 @@
 /**
  * The film's player: keeps the playhead, fetches and decodes through the reel (reel.js) and draws on the stage
- * (stage.js). It never touches the page, so it runs as well on a thread of its own (worker.js, on phones) as on
- * the page's (film.js). Nothing is imported here: the thread has no import map, so it is handed what it needs.
+ * (stage.js). It never touches the page, so it runs as well on a thread of its own (worker.js) as on
+ * the page's (film.js), where a browser can't do that. Nothing is imported here: the thread has no import map, so it is handed what it needs.
  */
 const PACE = 34; // film frames a second at ordinary speed (it was drawn at 30)
 const LEAP = 3; // this many stops or more between the playhead and the page: fade across instead of racing there
@@ -21,7 +21,7 @@ const smooth = (a, b, x) => {
  * @param {boolean} o.light  A machine or connection to go easy on: the smaller film.
  * @param {boolean} o.fullHd  Draw at no more than full HD, with fewer looks at each edge (integrated graphics, phones).
  * @param {{ width: number, height: number, ratio: number, covers: Object }} o.screen  The window, and what the page covers at a stop.
- * @param {{ still: (picture: Object) => void, film: (on: boolean) => void }} o.page  Shows a still picture; brings the canvas in or out.
+ * @param {{ still: (picture: Object) => void, film: (on: boolean) => void, again?: () => void }} o.page  Shows a still picture; brings the canvas in or out; asks for the next `update` after a rest.
  */
 export function createPlayer({ createReel, createStage, canvas, index, base, version, still = false, light = false, fullHd = false, snow = true, screen, page }) {
   const rests = [...index.pieces.map((piece) => piece.from), index.total];
@@ -56,6 +56,11 @@ export function createPlayer({ createReel, createStage, canvas, index, base, ver
   let restingFor = 0;
   let switchOff = null; // WEBGL_lose_context, to hand the graphics memory back
   let drawn = null; // what was last drawn
+  let drawnAt = 0;
+  let rest = 0; // ms to leave before the next picture: 0 while anything but the snow moves, Infinity once nothing does
+  let dozing = false; // nobody has touched the page for a while
+  let flurry = 1; // how much of the snow shows
+  const UNHURRIED = light || fullHd ? 20 : 8; // at rest the snow falls at 30 pictures a second, or 60 and up on a fast graphics card
 
   // ---------- Still pictures ----------
   const stillUrl = (rest) => `${base}${shape}-stop-${String(rest).padStart(2, "0")}.webp?v=${version}`;
@@ -183,6 +188,7 @@ export function createPlayer({ createReel, createStage, canvas, index, base, ver
         try {
           open();
           resize();
+          page.again?.();
         } catch (error) {
           giveUp(error);
         }
@@ -280,6 +286,11 @@ export function createPlayer({ createReel, createStage, canvas, index, base, ver
     rests,
     get still() { return still; },
     get frame() { return shown; },
+    get rest() { return rest; },
+    /** Nobody is there: the snow dies down and the drawing stops, until someone is. */
+    doze(on) {
+      dozing = on;
+    },
     get film() { return reel?.film ?? `${shape} stills`; },
     get stats() { return { shown, aim, speed, starved, size, leap: Boolean(leap), loaded: reel?.pieces.map((p) => p.state) }; },
     resize,
@@ -316,6 +327,7 @@ export function createPlayer({ createReel, createStage, canvas, index, base, ver
     update(target, now) {
       const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0;
       last = now;
+      rest = 0;
       const before = aim;
       aim = clamp(target, 0, index.total);
       // The page has stopped: rest on a frame that was filmed, never on a picture made up between two.
@@ -367,16 +379,24 @@ export function createPlayer({ createReel, createStage, canvas, index, base, ver
       }
       const moving = t > 0 ? reel.motion(f) : null;
       // At rest on a stop: ease in its sharper picture. It goes again as soon as the film moves off.
-      const rest = rests.indexOf(Math.round(shown));
-      const off = rest >= 0 ? Math.abs(shown - rests[rest]) : 9;
+      const stop = rests.indexOf(Math.round(shown));
+      const off = stop >= 0 ? Math.abs(shown - rests[stop]) : 9;
       restingFor = off < 0.01 && !leap ? restingFor + dt : 0;
-      if (restingFor > 0.35) sharpen(rest);
+      if (restingFor > 0.35) sharpen(stop);
       if (sharp) {
-        const on = sharp.rest === rest && sharp.ready;
+        const on = sharp.rest === stop && sharp.ready;
         sharp.amount = on && restingFor > 0 ? Math.min(1, sharp.amount + dt * 2.2) : on && off < 3 ? sharp.amount * (1 - smooth(0, 3, off)) : 0;
       }
       clock += dt;
       drift += speed * dt * 0.9;
+      flurry = clamp(flurry + (dozing ? -dt / 3 : dt / 0.8));
+      // Standing at a stop, only the snow still moves.
+      const settled = parked > 0.4 && shown === aim && !leap && (!sharp || sharp.amount === 0 || sharp.amount === 1);
+      if (settled && visible) {
+        rest = !snow || flurry === 0 ? Infinity : UNHURRIED;
+        if (rest !== Infinity && now - drawnAt < rest) return shown; // (on the page's own thread every refresh comes by here)
+      }
+      drawnAt = now;
       const scale = canvas.height / height;
       drawn = {
         a: a.picture,
@@ -392,7 +412,7 @@ export function createPlayer({ createReel, createStage, canvas, index, base, ver
         leaving: leap ? 1 - smooth(0, 0.75, leap.clock) : 0,
         still: sharp?.amount > 0 ? sharp.texture : null,
         resting: sharp?.amount ?? 0,
-        snowfall: snow ? { clock, scale, x: -drift * 1.4, y: drift * 0.5 } : null,
+        snowfall: snow && flurry > 0 ? { clock, scale, flurry, x: -drift * 1.4, y: drift * 0.5 } : null,
       };
       stage.draw(drawn);
       if (!visible) showFilm();

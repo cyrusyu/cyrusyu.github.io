@@ -1,5 +1,5 @@
 import gsap from "gsap";
-import { settled, whenQuiet } from "./ui/quiet.js";
+import { whenQuiet } from "./ui/quiet.js";
 import { projects } from "../data/projects.js";
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -437,7 +437,7 @@ function liveStage(project, spread) {
       const arm = await createRobotArm(canvas, {
         url: project.interactive.model,
         reducedMotion,
-        paused: () => Boolean(document.querySelector("dialog[open]")) || document.documentElement.classList.contains("is-playing"),
+        paused,
         onHint: (text) => (hint.textContent = text),
       });
       stage.classList.add("is-live");
@@ -447,24 +447,43 @@ function liveStage(project, spread) {
     }
   };
   if (!("WebGL2RenderingContext" in window)) return stage;
-  // Computers build it early, in still moments once the first screens are in: setting it up as it
-  // scrolls into view would stall the scroll for a few frames. Phones wait until it's near: their
-  // browsers have little graphics memory, and three WebGL views at once can freeze scrolling.
+  // Computers build it one stop ahead, in still moments: setting it up as it scrolls into view would
+  // stall the scroll for a few frames. Phones wait until it's near: their browsers have little
+  // graphics memory, and three WebGL views at once can freeze scrolling.
   if (!window.matchMedia("(pointer: coarse)").matches) {
-    settled.then(() => whenQuiet(start));
+    nearby.then(() => whenQuiet(start));
   }
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     observer.disconnect();
-    start();
+    whenQuiet(start, 150); // once the scroll that brought it here has ended
   }, { rootMargin: "300px" });
   observer.observe(stage);
   return stage;
 }
 
+/**
+ * The visitor has come as far as the summary before the projects. Starting a 3D view holds up the page while the
+ * graphics card answers, so none is started on the way up the mountain; pictures stand in until they are ready.
+ */
+const nearby = new Promise((resolve) => {
+  const watch = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    watch.disconnect();
+    resolve();
+  });
+  for (const id of ["roles", "projects", "contact"]) watch.observe(document.getElementById(id));
+});
+
+/** Nothing in 3D is drawn while a photo viewer or the game covers it, or while nobody is there to see it. */
+const dialogs = document.getElementsByTagName("dialog"); // a live list: nothing to search for on every refresh
+const paused = () => {
+  const { classList } = document.documentElement;
+  return classList.contains("is-playing") || classList.contains("is-dozing") || Array.prototype.some.call(dialogs, (dialog) => dialog.open);
+};
+
 /** The 3D parts' viewer, shared by all their cards. Loaded once: when the page is still, or as the first card comes near. */
 let viewer = null;
-const paused = () => Boolean(document.querySelector("dialog[open]")) || document.documentElement.classList.contains("is-playing");
 const partViewer = () => (viewer ??= import("./parts/viewer.js").then(({ createViewer }) => {
   const made = createViewer({ reducedMotion, paused });
   if (new URLSearchParams(location.search).has("debug")) window.__parts = made;
@@ -495,12 +514,12 @@ function partStage(project, spread) {
     .then((made) => made.add({ id: project.id, url: `assets/projects/${project.id}/model.bin`, stage, button: work }))
     .catch((error) => console.warn("3D parts unavailable:", error));
   if (!window.matchMedia("(pointer: coarse)").matches) {
-    settled.then(() => whenQuiet(start));
+    nearby.then(() => whenQuiet(start));
   }
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     observer.disconnect();
-    start();
+    whenQuiet(start, 150); // once the scroll that brought it here has ended
   }, { rootMargin: "300px" });
   observer.observe(stage);
   return media;

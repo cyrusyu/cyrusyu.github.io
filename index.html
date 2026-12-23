@@ -18,8 +18,8 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
   <!-- The first picture, ahead of everything else. -->
-  <link rel="preload" as="image" href="assets/film/tall-poster.webp?v=2026-12-22e" media="(max-aspect-ratio: 95/100)" fetchpriority="high">
-  <link rel="preload" as="image" href="assets/film/wide-poster.webp?v=2026-12-22e" media="not all and (max-aspect-ratio: 95/100)" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/film/tall-poster.webp?v=2026-12-22f" media="(max-aspect-ratio: 95/100)" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/film/wide-poster.webp?v=2026-12-22f" media="not all and (max-aspect-ratio: 95/100)" fetchpriority="high">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -29,9 +29,9 @@
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@500;600&display=swap"></noscript>
   <!-- Release version (?v=): bump it on every deploy, here and in the import map below, so a
        browser never mixes this release's files with older cached ones. -->
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-22e">
-  <link rel="stylesheet" href="css/timeline.css?v=2026-12-22e">
-  <link rel="stylesheet" href="css/roles.css?v=2026-12-22e">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-22f">
+  <link rel="stylesheet" href="css/timeline.css?v=2026-12-22f">
+  <link rel="stylesheet" href="css/roles.css?v=2026-12-22f">
   <!-- The import map must come before any module loads, including modulepreloads. -->
   <script type="importmap">
     {
@@ -39,76 +39,73 @@
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
         "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/index.js",
-        "gsap/ScrollTrigger": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/ScrollTrigger.js",
         "gsap/SplitText": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/SplitText.js",
         "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.mjs",
-        "./data/jobs.js": "./data/jobs.js?v=2026-12-22e",
-        "./data/projects.js": "./data/projects.js?v=2026-12-22e",
-        "./js/dates.js": "./js/dates.js?v=2026-12-22e",
-        "./js/projects.js": "./js/projects.js?v=2026-12-22e",
-        "./js/analytics.js": "./js/analytics.js?v=2026-12-22e",
-        "./js/contact.js": "./js/contact.js?v=2026-12-22e",
-        "./js/ui/roles.js": "./js/ui/roles.js?v=2026-12-22e",
-        "./js/ui/snap.js": "./js/ui/snap.js?v=2026-12-22e",
-        "./js/ui/quiet.js": "./js/ui/quiet.js?v=2026-12-22e",
-        "./js/film/film.js": "./js/film/film.js?v=2026-12-22e",
-        "./js/film/player.js": "./js/film/player.js?v=2026-12-22e",
-        "./js/film/reel.js": "./js/film/reel.js?v=2026-12-22e",
-        "./js/film/stage.js": "./js/film/stage.js?v=2026-12-22e",
-        "./js/film/unpack.js": "./js/film/unpack.js?v=2026-12-22e",
-        "./js/ui/timeline.js": "./js/ui/timeline.js?v=2026-12-22e",
-        "./js/ui/turntable.js": "./js/ui/turntable.js?v=2026-12-22e",
-        "./js/ui/robot-arm.js": "./js/ui/robot-arm.js?v=2026-12-22e",
-        "./js/ui/robot-arm-props.js": "./js/ui/robot-arm-props.js?v=2026-12-22e",
-        "./js/parts/viewer.js": "./js/parts/viewer.js?v=2026-12-22e",
-        "./js/parts/model.js": "./js/parts/model.js?v=2026-12-22e",
-        "./js/parts/scenes.js": "./js/parts/scenes.js?v=2026-12-22e",
-        "./js/game/race.js": "./js/game/race.js?v=2026-12-22e",
-        "./js/game/leaderboard.js": "./js/game/leaderboard.js?v=2026-12-22e",
-        "./js/scene/world.js": "./js/scene/world.js?v=2026-12-22e",
-        "./js/scene/terrain.js": "./js/scene/terrain.js?v=2026-12-22e",
-        "./js/scene/route.js": "./js/scene/route.js?v=2026-12-22e",
-        "./js/scene/car.js": "./js/scene/car.js?v=2026-12-22e",
-        "./js/scene/miata-standin.js": "./js/scene/miata-standin.js?v=2026-12-22e",
-        "./js/scene/clouds.js": "./js/scene/clouds.js?v=2026-12-22e",
-        "./js/scene/ranges.js": "./js/scene/ranges.js?v=2026-12-22e",
-        "./js/scene/thrusters.js": "./js/scene/thrusters.js?v=2026-12-22e",
-        "./js/scene/props.js": "./js/scene/props.js?v=2026-12-22e",
-        "./js/scene/merge.js": "./js/scene/merge.js?v=2026-12-22e",
-        "./js/scene/base.js": "./js/scene/base.js?v=2026-12-22e",
-        "./js/scene/basecamp.js": "./js/scene/basecamp.js?v=2026-12-22e"
+        "./data/jobs.js": "./data/jobs.js?v=2026-12-22f",
+        "./data/projects.js": "./data/projects.js?v=2026-12-22f",
+        "./js/dates.js": "./js/dates.js?v=2026-12-22f",
+        "./js/projects.js": "./js/projects.js?v=2026-12-22f",
+        "./js/analytics.js": "./js/analytics.js?v=2026-12-22f",
+        "./js/contact.js": "./js/contact.js?v=2026-12-22f",
+        "./js/ui/roles.js": "./js/ui/roles.js?v=2026-12-22f",
+        "./js/ui/snap.js": "./js/ui/snap.js?v=2026-12-22f",
+        "./js/ui/quiet.js": "./js/ui/quiet.js?v=2026-12-22f",
+        "./js/film/film.js": "./js/film/film.js?v=2026-12-22f",
+        "./js/film/player.js": "./js/film/player.js?v=2026-12-22f",
+        "./js/film/reel.js": "./js/film/reel.js?v=2026-12-22f",
+        "./js/film/stage.js": "./js/film/stage.js?v=2026-12-22f",
+        "./js/film/unpack.js": "./js/film/unpack.js?v=2026-12-22f",
+        "./js/ui/timeline.js": "./js/ui/timeline.js?v=2026-12-22f",
+        "./js/ui/turntable.js": "./js/ui/turntable.js?v=2026-12-22f",
+        "./js/ui/robot-arm.js": "./js/ui/robot-arm.js?v=2026-12-22f",
+        "./js/ui/robot-arm-props.js": "./js/ui/robot-arm-props.js?v=2026-12-22f",
+        "./js/parts/viewer.js": "./js/parts/viewer.js?v=2026-12-22f",
+        "./js/parts/model.js": "./js/parts/model.js?v=2026-12-22f",
+        "./js/parts/scenes.js": "./js/parts/scenes.js?v=2026-12-22f",
+        "./js/game/race.js": "./js/game/race.js?v=2026-12-22f",
+        "./js/game/leaderboard.js": "./js/game/leaderboard.js?v=2026-12-22f",
+        "./js/scene/world.js": "./js/scene/world.js?v=2026-12-22f",
+        "./js/scene/terrain.js": "./js/scene/terrain.js?v=2026-12-22f",
+        "./js/scene/route.js": "./js/scene/route.js?v=2026-12-22f",
+        "./js/scene/car.js": "./js/scene/car.js?v=2026-12-22f",
+        "./js/scene/miata-standin.js": "./js/scene/miata-standin.js?v=2026-12-22f",
+        "./js/scene/clouds.js": "./js/scene/clouds.js?v=2026-12-22f",
+        "./js/scene/ranges.js": "./js/scene/ranges.js?v=2026-12-22f",
+        "./js/scene/thrusters.js": "./js/scene/thrusters.js?v=2026-12-22f",
+        "./js/scene/props.js": "./js/scene/props.js?v=2026-12-22f",
+        "./js/scene/merge.js": "./js/scene/merge.js?v=2026-12-22f",
+        "./js/scene/base.js": "./js/scene/base.js?v=2026-12-22f",
+        "./js/scene/basecamp.js": "./js/scene/basecamp.js?v=2026-12-22f"
       }
     }
   </script>
   <noscript><style>.intro-pending .hero__inner, .intro-pending .header, .intro-pending .hero__scroll { visibility: visible !important; }</style></noscript>
   <!-- The film's index and code, in parallel with the page. (The 3D world loads only for Summit Run.) -->
-  <link rel="preload" href="assets/film/index.json?v=2026-12-22e" as="fetch" crossorigin>
-  <link rel="modulepreload" href="js/film/film.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/film/player.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/film/reel.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/film/stage.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/film/unpack.js?v=2026-12-22e">
+  <link rel="preload" href="assets/film/index.json?v=2026-12-22f" as="fetch" crossorigin>
+  <link rel="modulepreload" href="js/film/film.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/film/player.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/film/reel.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/film/stage.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/film/unpack.js?v=2026-12-22f">
   <!-- Everything js/app.js imports, asked for at once instead of one import after another. -->
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/index.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/gsap-core.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/CSSPlugin.js">
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/ScrollTrigger.js">
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/Observer.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/gsap@3.13.0/SplitText.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.mjs">
-  <link rel="modulepreload" href="data/jobs.js?v=2026-12-22e">
-  <link rel="modulepreload" href="data/projects.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/dates.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/analytics.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/contact.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/projects.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/ui/timeline.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/ui/roles.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/ui/snap.js?v=2026-12-22e">
-  <link rel="modulepreload" href="js/ui/quiet.js?v=2026-12-22e">
+  <link rel="modulepreload" href="data/jobs.js?v=2026-12-22f">
+  <link rel="modulepreload" href="data/projects.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/dates.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/analytics.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/contact.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/projects.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/ui/timeline.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/ui/roles.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/ui/snap.js?v=2026-12-22f">
+  <link rel="modulepreload" href="js/ui/quiet.js?v=2026-12-22f">
 
   <!-- If the app can't load (a dropped connection), show the page itself so it still reads. -->
-  <script type="module" src="js/app.js?v=2026-12-22e" onerror="document.body.classList.remove('intro-pending')"></script>
+  <script type="module" src="js/app.js?v=2026-12-22f" onerror="document.body.classList.remove('intro-pending')"></script>
 </head>
 <body class="intro-pending">
   <a class="skip-link" href="#experience">Skip to experience</a>
@@ -119,8 +116,8 @@
   <!-- The climb: a still picture at once, then the film over it. -->
   <div class="film-still" data-film-still aria-hidden="true">
     <picture>
-      <source media="(max-aspect-ratio: 95/100)" srcset="assets/film/tall-poster.webp?v=2026-12-22e">
-      <img src="assets/film/wide-poster.webp?v=2026-12-22e" alt="" fetchpriority="high" decoding="async">
+      <source media="(max-aspect-ratio: 95/100)" srcset="assets/film/tall-poster.webp?v=2026-12-22f">
+      <img src="assets/film/wide-poster.webp?v=2026-12-22f" alt="" fetchpriority="high" decoding="async">
     </picture>
   </div>
   <canvas class="film" data-film aria-hidden="true"></canvas>

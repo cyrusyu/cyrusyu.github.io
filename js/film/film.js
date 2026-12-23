@@ -6,8 +6,8 @@ import { createStage } from "./stage.js";
  * The climb as a film. The page says where along it the visitor has scrolled to; the playhead follows at an
  * even pace, forwards or backwards, and every screen refresh gets a picture of its own (see stage.js).
  *
- * This is the page's side of it: the still pictures under the film, the window's size, and the player, which runs
- * right here or, on phones, on a thread of its own.
+ * This is the page's side of it: the still pictures under the film, the window's size, and the player, which runs on
+ * a thread of its own, or right here in browsers where it can't.
  *
  * Browsers that can't decode it frame by frame (no WebCodecs or WebGL2), and visitors who asked for reduced
  * motion or to save data, get the same stops as still pictures that fade from one to the next.
@@ -22,9 +22,8 @@ import { createStage } from "./stage.js";
  * @param {boolean} o.still  Still pictures only.
  * @param {boolean} o.light  A machine or connection to go easy on: the smaller film.
  * @param {boolean} o.fullHd  Draw at no more than full HD (integrated graphics, phones).
- * @param {boolean} o.apart  Play it on a thread of its own, where the browser can.
  */
-export function createFilm({ canvas, stills, index, base, version, cover, still = false, light = false, fullHd = false, snow = true, apart = false }) {
+export function createFilm({ canvas, stills, index, base, version, cover, still = false, light = false, fullHd = false, snow = true }) {
   const rests = [...index.pieces.map((piece) => piece.from), index.total];
   let player = null; // here, or null while it plays on the other thread
   let thread = null;
@@ -114,7 +113,7 @@ export function createFilm({ canvas, stills, index, base, version, cover, still 
     tell({ type: "open", options: { ...mine, canvas: drawing } }, [drawing]);
   }
   const able = "transferControlToOffscreen" in HTMLCanvasElement.prototype && "VideoDecoder" in window && "DecompressionStream" in window;
-  if (apart && able && !still) {
+  if (able && !still) {
     try {
       playApart();
     } catch (error) {
@@ -130,6 +129,10 @@ export function createFilm({ canvas, stills, index, base, version, cover, still 
     get frame() { return player ? player.frame : state.stats.shown; },
     get film() { return now().film; },
     get stats() { return { ...now().stats, apart: !player }; },
+    /** Whether it needs an `update` at every refresh, rather than only when the target changes. */
+    get driven() { return Boolean(player) && !player.still; },
+    /** Nobody has touched the page for a while (or someone has again). */
+    doze: (on) => (player ? player.doze(on) : tell({ type: "doze", on })),
     resize() {
       const next = screen();
       if (player) return player.resize(next);

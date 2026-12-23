@@ -1,19 +1,21 @@
 import * as THREE from "three";
+import { stillness } from "./quiet.js";
 
-/** Sends every texture to the GPU now, rather than on the first draw that uses it. */
-export function uploadTextures(renderer, root) {
+function texturesOf(root) {
   const seen = new Set();
   root.traverse((object) => {
     for (const material of [object.material].flat()) {
       if (!material) continue;
       for (const value of Object.values(material)) {
-        if (value?.isTexture && !seen.has(value)) {
-          seen.add(value);
-          renderer.initTexture(value);
-        }
+        if (value?.isTexture) seen.add(value);
       }
     }
   });
+  return seen;
+}
+/** Sends every texture to the GPU now, rather than on the first draw that uses it. */
+export function uploadTextures(renderer, root) {
+  for (const texture of texturesOf(root)) renderer.initTexture(texture);
 }
 
 /**
@@ -26,11 +28,12 @@ export function uploadTextures(renderer, root) {
  * @param {THREE.Object3D} car  The world's car object (any pose; the clone is reset).
  * @param {{ reducedMotion?: boolean, paused?: () => boolean }} [options]
  */
-export function createTurntable(canvas, car, { reducedMotion = false, paused = () => false } = {}) {
+export async function createTurntable(canvas, car, { reducedMotion = false, paused = () => false } = {}) {
   // Light on phones: their browsers give a page little graphics memory beside the main scene.
   const phone = window.matchMedia("(pointer: coarse)").matches;
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !phone, powerPreference: "low-power" });
   renderer.debug.checkShaderErrors = false; // see world.js: avoids a blocking driver call on first draw
+  await stillness(); // the page waits for the graphics card at each of these steps, so it takes them one at a time
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // it draws beside the full scene
   // If the browser reclaims this context, stop drawing rather than throw every frame.
   let lost = false;
@@ -51,7 +54,14 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
   sun.position.set(4, 6, 3);
   scene.add(sun);
 
+  // (three copies an object's notes by writing them out, pictures and all: they are of no use here.)
+  const notes = [];
+  car.traverse((object) => {
+    notes.push([object, object.userData]);
+    object.userData = {};
+  });
   const model = car.clone();
+  for (const [object, userData] of notes) object.userData = userData;
   model.position.set(0, 0, 0);
   model.quaternion.identity();
   model.scale.setScalar(1);
@@ -79,6 +89,10 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
   function draw(now) {
     frame = 0;
     if (!visible || document.hidden || paused() || lost) return;
+    if (last && now - last < 12) { // a fast screen: 60 to 72 pictures a second are plenty for a small view
+      frame = requestAnimationFrame(draw);
+      return;
+    }
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     turn.rotation.y += dt * 0.55;
@@ -87,8 +101,11 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
   }
   // No drawing until the shaders are built off the main thread (a first draw would block on them).
   let compiled = false;
-  renderer.compileAsync(scene, camera).then(() => {
-    uploadTextures(renderer, scene);
+  renderer.compileAsync(scene, camera).then(async () => {
+    for (const texture of texturesOf(scene)) {
+      await stillness(); // one in each still moment
+      renderer.initTexture(texture);
+    }
     compiled = true;
     if (visible) wake();
   });
@@ -113,11 +130,13 @@ export function createTurntable(canvas, car, { reducedMotion = false, paused = (
     if (!document.hidden && visible) wake();
   };
   document.addEventListener("visibilitychange", onVisibility);
+  new MutationObserver(() => visible && !reducedMotion && wake()).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] }); // after a pause
   const onResize = () => {
     resize();
     if (reducedMotion && visible && compiled) renderer.render(scene, camera);
   };
   window.addEventListener("resize", onResize);
+  await stillness();
   resize();
 
   return {

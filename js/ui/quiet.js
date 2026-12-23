@@ -38,4 +38,4 @@ export const stillness = (after = 40) => new Promise((resolve) => {
 /** What the first screens need (the film's first pieces) has arrived: the rest of the site may load. */
 export const settled = new Promise((resolve) => (settle = resolve));
 
-window.addEventListener("scroll", stir, { passive: true });
+for (const type of ["scroll", "wheel", "touchstart", "touchmove", "keydown"]) window.addEventListener(type, stir, { capture: true, passive: true });

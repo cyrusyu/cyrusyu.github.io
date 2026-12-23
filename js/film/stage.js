@@ -59,12 +59,12 @@ void main(){
   colour = vec4(c, 1.);
 }`;
 const FLAKE = `#version 300 es
-in vec4 seed; uniform vec2 size; uniform float clock, scale; uniform vec2 drift; out float strength;
+in vec4 seed; uniform vec2 size; uniform float clock, scale, flurry; uniform vec2 drift; out float strength;
 void main(){
   float near = pow(seed.z, 3.2), side = (14. + near * 46.) * clock + sin(clock * .7 + seed.w * 6.28) * (10. + near * 22.) + drift.x * (.2 + near);
   float down = (26. + near * 120.) * clock + drift.y * (.2 + near), radius = (1.7 + near * 11.) * scale;
   vec2 room = size + 40. * scale, at = mod(seed.xy * room + vec2(side, down) * scale, room) - 20. * scale;
-  strength = .85 - near * .5; gl_PointSize = radius; gl_Position = vec4(at.x / size.x * 2. - 1., 1. - at.y / size.y * 2., 0., 1.);
+  strength = (.85 - near * .5) * flurry; gl_PointSize = radius; gl_Position = vec4(at.x / size.x * 2. - 1., 1. - at.y / size.y * 2., 0., 1.);
 }`;
 const DOT = `#version 300 es
 precision mediump float; in float strength; out vec4 colour;
@@ -167,6 +167,7 @@ export function createStage(canvas, { flakes = 260 } = {}) {
       gl.uniform2f(snow.at.size, canvas.width, canvas.height);
       gl.uniform1f(snow.at.clock, snowfall.clock);
       gl.uniform1f(snow.at.scale, snowfall.scale);
+      gl.uniform1f(snow.at.flurry, snowfall.flurry);
       gl.uniform2f(snow.at.drift, snowfall.x, snowfall.y);
       gl.drawArrays(gl.POINTS, 0, flakes);
       gl.disable(gl.BLEND);
