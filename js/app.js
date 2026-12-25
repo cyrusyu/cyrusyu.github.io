@@ -817,8 +817,7 @@ async function boot() {
       game.world.update(Math.min(0.05, elapsed), { reducedMotion, driveDt: Math.min(0.25, elapsed) });
       return;
     }
-    // A full-screen photo viewer hides the film: stop drawing it (and re-blurring the
-    // backdrop behind the viewer) until it closes.
+    // A full-screen photo viewer hides the film: stop drawing it until it closes.
     for (const dialog of dialogs) if (dialog.open && dialog.matches(".spread, .lightbox")) return film.pause();
 
     // Lenis knows the scroll position to a fraction of a pixel; the browser may round it.

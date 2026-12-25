@@ -58,6 +58,8 @@
     .project__summary { margin-top: 3px; font: italic 12pt/1.25 var(--serif); color: var(--ink-2); }
     .project__text { margin-top: 8px; font-size: 9pt; line-height: 1.5; color: var(--ink-2); }
     .project__text p + p { margin-top: 5px; }
+    .project__links { display: flex; gap: 16px; margin-top: 8px; font: 600 8.5pt var(--mono); color: var(--ink); }
+    .project__links a::after { content: " ↗"; color: var(--accent); }
     .photos { margin-top: 10px; display: grid; gap: 6px; }
     .row { display: flex; gap: 6px; }
     .shot { position: relative; margin: 0; border-radius: 6px; overflow: hidden; background: var(--tile); flex: none; }
@@ -108,12 +110,15 @@
     const WEBSITE = {
       id: "website",
       title: "3D portfolio website",
-      summary: "A drive up a 3D mountain, one stop per job, built from scratch.",
-      tags: ["Three.js", "JavaScript", "WebGL"],
+      summary: "A drive up a snowy mountain, one stop per job, played by scrolling.",
+      tags: ["Three.js", "JavaScript", "WebCodecs"],
       description:
-        "A low-poly mountain built from real elevation data, with a Miata that drives up it as you scroll: one stop per job, each with a 3D model of something from that role. It ends in a racing game on the same mountain, and the robot arm project runs live in the browser, solving its own inverse kinematics.\n\n" +
-        "I wrote it from scratch in JavaScript with Three.js and GSAP. I cut the robot arm's 86 MB CAD export to 170 KB for the web, and the scene lowers its own resolution on slower devices so it stays smooth on phones.",
+        "Scrolling drives a Miata up a mountain built from real elevation data. The climb is a film of 1,644 frames, rendered in Three.js ahead of time because its snow, haze and sunlight are too heavy to draw live. The page decodes it on its own thread and plays it forwards or backwards with the scroll.\n\n" +
+        "Several project cards run live 3D models. The robot arm solves its own inverse kinematics, and its CAD export went from 86 MB to 170 KB for the web. The site ends in Summit Run, a racing game up the same mountain. It's all plain JavaScript, with GSAP for the animation.",
     };
+
+    // The last picture of the holder's video.
+    const HOLDER_WITH_ROLL = { src: "../assets/projects/toilet-roll-holder/00-montage.webp", w: 1280, h: 720, caption: "With a roll" };
 
     // Each page: its section, then its projects. A row lists image indexes (from the project's
     // images in data/projects.js) or extra images; rows are justified to the full width.
@@ -121,9 +126,10 @@
     const PAGES = [
       { feature: "robot-arm" },
       { kicker: "Battery Workforce Challenge", title: "Battery systems", items: [{ id: "battery-pack", rows: [[0, 1, 2], [3, 5, 4], [6, 7]], max: 2.45 }] },
+      { kicker: "Simulation & research", title: "Design for printing", items: [{ id: "toilet-roll-holder", rows: [[2, 1, 5], [3, 4], [6, HOLDER_WITH_ROLL]], max: 2.45 }] },
       { kicker: "Flight testing & design", title: "Drones", items: [{ id: "propwash-study", rows: [[0, 1, 2]], max: 2.35 }, { id: "car-drone", rows: [[0, 1], [2]], max: 1.7 }] },
       { kicker: "Fabrication & machining", title: "Built by hand", items: [{ id: "mx5", rows: [[0, 1, 2]], max: 1.85 }], columns: [{ id: "cannon", rows: [[0], [1]], max: 1.35 }, { id: "keychain", rows: [[0, 1], [2]], max: 1.3 }, { id: "hangboard", rows: [[0], [1, 3]], max: 1.3 }] },
-      { kicker: "Software & controls", title: "Code & controls", closing: true, items: [{ project: WEBSITE, rows: [[screen("site-hero", "Landing"), screen("site-stop", "A stop per job"), screen("site-game", "Summit Run")]] }], columns: [{ id: "frosting-printer", rows: [[0, 1, 2]], max: 1.4 }, { id: "rc-car", rows: [[0, 1]], max: 1.6 }] },
+      { kicker: "Software & controls", title: "Code & controls", closing: true, items: [{ project: WEBSITE, rows: [[screen("site-hero", "Landing"), screen("site-stop", "A stop per job"), screen("site-projects", "Projects")]] }], columns: [{ id: "frosting-printer", rows: [[0, 1, 2]], max: 1.4 }, { id: "rc-car", rows: [[0, 1]], max: 1.6 }] },
     ];
 
     const el = (tag, cls, text) => {
@@ -176,7 +182,17 @@
       node.append(head, el("p", "project__summary", p.summary));
       const text = el("div", "project__text");
       for (const para of p.description.split(/\n\s*\n/)) text.append(el("p", "", para.trim()));
-      node.append(text, rowsOf(p, spec, width));
+      node.append(text);
+      if (p.links?.length) {
+        const links = el("p", "project__links");
+        for (const link of p.links) {
+          const a = el("a", "", link.label);
+          a.href = `https://${SITE}/${link.href}`;
+          links.append(a);
+        }
+        node.append(links);
+      }
+      node.append(rowsOf(p, spec, width));
       return node;
     }
 
