@@ -417,6 +417,11 @@ main section > * { pointer-events: auto; }
 }
 .pcard__stage.is-live .pcard__hint:not(:empty) { opacity: 1; }
 .pcard__photos { right: 10px; bottom: 10px; border: 0; pointer-events: auto; cursor: zoom-in; }
+/* A video across the card, over its own picture. */
+.pcard__stage--video { cursor: zoom-in; }
+.pcard__stage--video .pcard__poster { padding: 0; }
+.pcard__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.pcard__video::-webkit-media-controls-start-playback-button { display: none; } /* iPhones saving power add one */
 /* The 3D parts (js/parts). --night, from 0 to 1, is set by a part that goes dark. */
 .pcard__stage--part { user-select: none; -webkit-user-select: none; }
 .pcard__stage--part::before {
@@ -460,8 +465,22 @@ main section > * { pointer-events: auto; }
   color: var(--accent); font: 600 0.86rem var(--sans); cursor: pointer;
 }
 .pcard__more[hidden] { display: none; }
-.pcard__links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; }
-.pcard__links a { color: var(--accent); font-weight: 600; }
+.pcard__links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pcard__links a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 999px;
+  background: var(--accent); color: #fff; font: 600 0.82rem/1 var(--sans); text-decoration: none;
+  transition: transform 0.3s var(--ease-out);
+}
+.pcard__bar .pcard__links { margin: 0; }
+/* A narrow card: both buttons share one row, or fill a row each on the smallest phones. */
+.pcard__media--video { container-type: inline-size; min-width: 0; }
+@container (max-width: 270px) {
+  .pcard__bar .pcard__links, .pcard__bar .pcard__photos { flex: 1 0 auto; justify-content: center; }
+  .pcard__bar .pcard__links a { flex: 1; justify-content: center; padding: 0 10px; font-size: 0.78rem; white-space: nowrap; }
+  .pcard__bar .pcard__photos { min-height: 40px; padding: 0 8px; }
+  .pcard__bar .pcard__badge-icon { display: none; }
+}
+.pcard__links a:active { transform: scale(0.96); }
 
 /* ---------- Spread: every photo of one project on one screen ---------- */
 .spread {

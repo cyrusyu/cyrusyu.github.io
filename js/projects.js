@@ -1,5 +1,5 @@
 import gsap from "gsap";
-import { whenQuiet } from "./ui/quiet.js";
+import { stillness, whenQuiet } from "./ui/quiet.js";
 import { projects } from "../data/projects.js";
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -326,6 +326,72 @@ function printBox(photo) {
   return { left: ((1 - w) / 2) * 100, top: ((1 - h) / 2) * 100, width: w * 100, height: h * 100 };
 }
 
+/** Plays a video over its own picture, and only while it can be seen. */
+function playOnCard(photo, poster) {
+  if (reducedMotion) return;
+  let video = null;
+  let visible = false;
+  const wanted = () => visible && !document.hidden && !paused();
+  const update = () => {
+    if (!wanted()) video?.pause();
+    else if (video) video.play().catch(() => {}); // refused (a phone saving power): the picture stays
+    else {
+      stillness(150).then(() => { // once the scroll that brought it here has ended, ahead of the 3D models
+        if (video || !wanted()) return;
+        video = videoFor(photo);
+        video.className = "pcard__video";
+        video.setAttribute("aria-hidden", "true"); // the picture under it has the description
+        poster.after(video);
+        update();
+      });
+    }
+  };
+  new IntersectionObserver((entries) => {
+    visible = entries.at(-1).intersectionRatio >= 0.4;
+    update();
+  }, { threshold: [0, 0.4] }).observe(poster);
+  document.addEventListener("visibilitychange", update);
+  new MutationObserver(update).observe(document.documentElement, { attributeFilter: ["class"] }); // the game, or nobody there
+  new MutationObserver(update).observe(document.body, { attributeFilter: ["open"], subtree: true }); // a photo viewer over it
+}
+
+/** A project led by a video: it plays across the card, with the links and the photos' button under it. */
+function videoStage(project, spread) {
+  const [cover] = project.images;
+  const stage = element("div", "pcard__stage pcard__stage--video");
+  stage.style.aspectRatio = `${cover.w} / ${cover.h}`;
+  const poster = element("img", "pcard__poster");
+  Object.assign(poster, { src: cover.src, alt: cover.alt, width: cover.w, height: cover.h, loading: "lazy", decoding: "async", draggable: false });
+  stage.append(poster);
+  const photos = element("button", "pcard__badge pcard__photos");
+  photos.type = "button";
+  photos.setAttribute("aria-label", `Show all ${photoCount(project.images)} of ${project.title}`);
+  photos.append(element("span", "pcard__badge-icon"), photoCount(project.images.slice(1))); // the video is already playing
+  for (const each of [stage, photos]) each.addEventListener("click", () => spread.open(project, photos));
+  const bar = element("div", "pcard__bar");
+  if (project.links?.length) bar.append(linkButtons(project.links));
+  bar.append(photos);
+  const media = element("div", "pcard__media pcard__media--video");
+  media.append(stage, bar);
+  playOnCard(cover, poster);
+  return media;
+}
+
+function linkButtons(list) {
+  const links = element("p", "pcard__links");
+  for (const link of list) {
+    const anchor = element("a", "", link.label);
+    const arrow = element("span", "", "↗");
+    arrow.setAttribute("aria-hidden", "true");
+    anchor.append(arrow);
+    anchor.href = link.href;
+    anchor.target = "_blank";
+    anchor.rel = "noopener";
+    links.append(anchor);
+  }
+  return links;
+}
+
 function stackButton(project, spread) {
   const button = element("button", "pcard__stack");
   button.type = "button";
@@ -386,18 +452,9 @@ function projectCard(project, spread) {
     more.setAttribute("aria-expanded", String(open));
   });
   body.append(text, more);
-  if (project.links?.length) {
-    const links = element("p", "pcard__links");
-    for (const link of project.links) {
-      const anchor = element("a", "", link.label);
-      anchor.href = link.href;
-      anchor.target = "_blank";
-      anchor.rel = "noopener";
-      links.append(anchor);
-    }
-    body.append(links);
-  }
-  const media = project.interactive?.module === "part" ? partStage(project, spread) : project.interactive ? liveStage(project, spread) : project.images.length ? stackButton(project, spread) : element("div");
+  const led = !project.interactive && Boolean(project.images[0]?.video);
+  if (project.links?.length && !led) body.append(linkButtons(project.links));
+  const media = led ? videoStage(project, spread) : project.interactive?.module === "part" ? partStage(project, spread) : project.interactive ? liveStage(project, spread) : project.images.length ? stackButton(project, spread) : element("div");
   card.append(media, body);
   return card;
 }

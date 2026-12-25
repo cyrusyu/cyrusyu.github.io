@@ -23,8 +23,8 @@
  * @property {string} summary     One line under the title.
  * @property {string[]} [tags]
  * @property {string} description Plain text. Blank lines split paragraphs.
- * @property {ProjectImage[]} images  The first image is the top of the stack.
- * @property {ProjectLink[]} [links]
+ * @property {ProjectImage[]} images  The first image is the top of the stack. If it's a video, it plays on the card instead.
+ * @property {ProjectLink[]} [links]  Buttons: under the video on a card that has one, otherwise under the text.
  * @property {{ module: "robot-arm", model: string } | { module: "part", alt: string }} [interactive]
  *                                A live 3D model in place of the photo stack (the photos open from a button
  *                                instead). A "part" is assets/projects/<id>/model.bin, moved by js/parts/scenes.js.
@@ -87,6 +87,26 @@ export const projects = [
       ["07-pack-top", 328, 180, "Pack, top view", "Top view of the pack enclosure"],
       ["08-pack-modules", 356, 142, "Cold plates", "Module cold plates laid out in the pack"],
     ]),
+  },
+  {
+    id: "toilet-roll-holder",
+    title: "Hook-on toilet-roll holder",
+    summary: "A two-part printed holder, and a paper on why the lightest shape pulls harder on its screws.",
+    tags: ["3D printing", "Topology optimization", "FEA"],
+    description:
+      "A small cleat screws to the wall. The holder goes on flat, 6.5 mm above its final height, then drops so its hook wedges behind the cleat, which lets it fit under a counter ledge. Both parts are designed for carbon-fibre PETG and print on their sides without supports.\n\n" +
+      "Topology optimization took 22% off the holder's volume, but in simulation it raised the pull on the top screw by 23% under a 100 N push at the tip. The removed block had been bracing the holder against the wall below the screws. The final shape keeps that block at full depth, which brings the screw load back down and still saves 5%.\n\n" +
+      "The paper covers the method, a check in a second solver, and the limits. The results are simulated; the holder hasn't been load tested.",
+    images: photos("toilet-roll-holder", [
+      ["00-montage", 1280, 720, "Print to wall", "Animation of the holder being printed, hooked onto its wall cleat, loaded at the tip and fitted with a roll", { video: true }],
+      ["00-with-a-roll", 768, 1024, "In use", "Photo of the printed holder on the side of a wooden cabinet, under a granite counter, with a toilet roll on it"],
+      ["00-on-the-cabinet", 768, 1024, "Installed", "Photo of the dark grey printed holder on the side of a wooden cabinet, without a roll"],
+      ["01-two-parts", 1280, 720, "Cleat and holder", "Render of the grey wall cleat on a wooden board with two screws, and the holder beside it"],
+      ["02-hook", 1280, 720, "How it hooks on", "Cutaway render of the holder's hook behind the lip of the wall cleat, with a magnified view"],
+      ["03-stress", 1280, 720, "Simulated stress", "Simulated stress in the holder under a 100 newton push at the tip, highest along the arm"],
+      ["04-print-bed", 1280, 720, "Printing", "Render of both parts on their sides on the bed of a 3D printer"],
+    ]),
+    links: [{ label: "Research paper", href: "assets/projects/toilet-roll-holder/Cyrus-Yu-Anchor-Loads-Paper.pdf" }],
   },
   {
     id: "mx5",
